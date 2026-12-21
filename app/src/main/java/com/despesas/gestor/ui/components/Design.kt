@@ -129,7 +129,7 @@ fun HeroCard(
                 .align(Alignment.TopEnd)
                 .offset(x = 60.dp, y = (-70).dp)
                 .clip(CircleShape)
-                .background(Color(0x33FF7A59))
+                .background(Color(0x4D5FE0D2))
         )
         Box(
             Modifier

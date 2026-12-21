@@ -20,61 +20,61 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 
-// Paleta "Ameixa & Pêssego": um roxo-ameixa profundo como cor principal,
-// pêssego como acento quente, sobre um fundo cor de papel. Calma e limpa,
-// mas com personalidade própria.
-val Plum900 = Color(0xFF241A5C)
-val Plum700 = Color(0xFF3D2C8D)
-val Plum500 = Color(0xFF6E56F0)
-val Plum200 = Color(0xFFB9AEFF)
-val Plum50 = Color(0xFFEEEAFF)
-val Peach = Color(0xFFFF7A59)
-val PeachSoft = Color(0xFFFFE3D9)
+// Paleta "Oceano": azul profundo como cor principal e verde-água como
+// acento, sobre um fundo branco-azulado. Fresca, limpa e calma.
+val Navy900 = Color(0xFF0B2545)
+val Ocean700 = Color(0xFF1B5FC1)
+val Ocean500 = Color(0xFF2F86EB)
+val Ocean200 = Color(0xFFA6CBFF)
+val Ocean50 = Color(0xFFE5F0FF)
+val Aqua = Color(0xFF0FB5A6)
+val AquaDeep = Color(0xFF0A8F86)
+val AquaSoft = Color(0xFFD2F5F0)
 val Mint = Color(0xFF22A57A)
 val Danger = Color(0xFFE5484D)
 
 private val LightColors = lightColorScheme(
-    primary = Plum700,
+    primary = Ocean700,
     onPrimary = Color.White,
-    primaryContainer = Plum50,
-    onPrimaryContainer = Plum900,
-    secondary = Plum500,
+    primaryContainer = Ocean50,
+    onPrimaryContainer = Navy900,
+    secondary = Ocean500,
     onSecondary = Color.White,
-    tertiary = Peach,
+    tertiary = AquaDeep,
     onTertiary = Color.White,
-    tertiaryContainer = PeachSoft,
-    onTertiaryContainer = Color(0xFF5C1C08),
-    background = Color(0xFFF7F4EF),
-    onBackground = Color(0xFF1D1B26),
+    tertiaryContainer = AquaSoft,
+    onTertiaryContainer = Color(0xFF00413B),
+    background = Color(0xFFF2F7FA),
+    onBackground = Color(0xFF14202B),
     surface = Color.White,
-    onSurface = Color(0xFF1D1B26),
-    surfaceVariant = Color(0xFFF1EDF6),
-    onSurfaceVariant = Color(0xFF6B6780),
+    onSurface = Color(0xFF14202B),
+    surfaceVariant = Color(0xFFEAF1F6),
+    onSurfaceVariant = Color(0xFF5E6D7A),
     error = Danger,
-    outline = Color(0xFFDCD6E4),
-    outlineVariant = Color(0xFFEAE5EF)
+    outline = Color(0xFFD3DEE7),
+    outlineVariant = Color(0xFFE3EBF1)
 )
 
 private val DarkColors = darkColorScheme(
-    primary = Plum200,
-    onPrimary = Color(0xFF23185E),
-    primaryContainer = Color(0xFF3A2E7A),
-    onPrimaryContainer = Plum50,
-    secondary = Plum200,
-    onSecondary = Color(0xFF23185E),
-    tertiary = Color(0xFFFF9B7E),
-    onTertiary = Color(0xFF4A1505),
-    tertiaryContainer = Color(0xFF5C2A1A),
-    onTertiaryContainer = PeachSoft,
-    background = Color(0xFF121019),
-    onBackground = Color(0xFFECE9F5),
-    surface = Color(0xFF1C1926),
-    onSurface = Color(0xFFECE9F5),
-    surfaceVariant = Color(0xFF2A2638),
-    onSurfaceVariant = Color(0xFFB4AEC8),
+    primary = Ocean200,
+    onPrimary = Color(0xFF0A2A57),
+    primaryContainer = Color(0xFF173E73),
+    onPrimaryContainer = Ocean50,
+    secondary = Ocean200,
+    onSecondary = Color(0xFF0A2A57),
+    tertiary = Color(0xFF5FE0D2),
+    onTertiary = Color(0xFF003733),
+    tertiaryContainer = Color(0xFF0D4A45),
+    onTertiaryContainer = AquaSoft,
+    background = Color(0xFF0C141B),
+    onBackground = Color(0xFFE6EEF4),
+    surface = Color(0xFF15202A),
+    onSurface = Color(0xFFE6EEF4),
+    surfaceVariant = Color(0xFF213040),
+    onSurfaceVariant = Color(0xFFA9B9C7),
     error = Color(0xFFFF6B6F),
-    outline = Color(0xFF3B3650),
-    outlineVariant = Color(0xFF2E2A3D)
+    outline = Color(0xFF33475A),
+    outlineVariant = Color(0xFF263646)
 )
 
 private val AppTypography = Typography(
@@ -99,7 +99,7 @@ private val AppShapes = Shapes(
 
 /** Gradiente de assinatura da app (cartões de destaque). */
 val SignatureGradient: Brush
-    get() = Brush.linearGradient(listOf(Plum700, Plum500))
+    get() = Brush.linearGradient(listOf(Ocean700, AquaDeep))
 
 /**
  * Verdadeiro quando o ecrã é largo (PC, tablet, telemóvel deitado): a app usa

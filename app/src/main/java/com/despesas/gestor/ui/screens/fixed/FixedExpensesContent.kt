@@ -89,8 +89,8 @@ fun BillType.color(): Color = when (this) {
     BillType.AGUA -> Color(0xFF2F8FE0)
     BillType.LUZ -> Color(0xFFE5A100)
     BillType.GAS -> Color(0xFFFF7A59)
-    BillType.RENDA -> Color(0xFF6E56F0)
-    BillType.INTERNET -> Color(0xFF22A57A)
+    BillType.RENDA -> Color(0xFF4F6BED)
+    BillType.INTERNET -> Color(0xFF0FB5A6)
     BillType.TELEMOVEL -> Color(0xFF3D7BD9)
     BillType.STREAMING -> Color(0xFFE5484D)
 }
