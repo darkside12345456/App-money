@@ -1,7 +1,7 @@
 package com.despesas.gestor.ui.navigation
 
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Category
+import androidx.compose.material.icons.outlined.CalendarViewWeek
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.ShoppingCart
@@ -19,6 +19,7 @@ object Routes {
     const val BALANCE = "balance"
     const val SETTINGS = "settings"
     const val SHOPPING = "shopping"
+    const val WEEKLY = "weekly"
     const val SHOPPING_DETAIL = "shopping/{listId}"
 
     fun categoryDetail(categoryId: String) = "category/$categoryId"
@@ -27,14 +28,14 @@ object Routes {
     fun shoppingDetail(listId: Long) = "shopping/$listId"
 }
 
-/** Itens da barra de navegação inferior. */
+/** Separadores principais (barra inferior no telemóvel, lateral no PC). */
 enum class BottomTab(
     val route: String,
     val label: String,
     val icon: ImageVector
 ) {
     HOME(Routes.HOME, "Início", Icons.Outlined.Home),
-    CATEGORIES(Routes.CATEGORIES, "Categorias", Icons.Outlined.Category),
+    WEEKLY(Routes.WEEKLY, "Semana", Icons.Outlined.CalendarViewWeek),
     FIXED(Routes.FIXED, "Contas", Icons.Outlined.ReceiptLong),
     SHOPPING(Routes.SHOPPING, "Compras", Icons.Outlined.ShoppingCart)
 }

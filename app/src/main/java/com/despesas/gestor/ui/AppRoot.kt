@@ -1,6 +1,15 @@
 package com.despesas.gestor.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalConfiguration
+import com.despesas.gestor.ui.navigation.AppSideRail
+import com.despesas.gestor.ui.screens.weekly.WeeklyScreen
+import com.despesas.gestor.ui.theme.LocalWideLayout
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -32,10 +41,15 @@ fun AppRoot() {
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
 
+    // Ecrãs largos (PC, tablet, telemóvel deitado) usam barra lateral.
+    val wide = LocalConfiguration.current.screenWidthDp >= 720
+
     val topLevelRoutes = setOf(
-        Routes.HOME, Routes.CATEGORIES, Routes.FIXED, Routes.SHOPPING
+        Routes.HOME, Routes.WEEKLY, Routes.CATEGORIES, Routes.FIXED, Routes.SHOPPING
     )
-    val showBottomBar = currentRoute in topLevelRoutes
+    val showNav = currentRoute in topLevelRoutes
+    // "Categorias" abre a partir do Início, por isso destaca o Início.
+    val selectedRoute = if (currentRoute == Routes.CATEGORIES) Routes.HOME else currentRoute
 
     fun navigateTab(route: String) {
         navController.navigate(route) {
@@ -45,37 +59,58 @@ fun AppRoot() {
         }
     }
 
-    Scaffold(
-        bottomBar = {
-            if (showBottomBar) {
-                AppBottomBar(
-                    currentRoute = currentRoute,
+    CompositionLocalProvider(LocalWideLayout provides wide) {
+        Row(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+            if (wide && showNav) {
+                AppSideRail(
+                    selectedRoute = selectedRoute,
                     onSelect = ::navigateTab,
                     onCapture = { navController.navigate(Routes.CAPTURE) }
                 )
             }
-        }
-    ) { padding ->
-        NavHost(
-            navController = navController,
-            startDestination = Routes.HOME,
-            modifier = Modifier.padding(padding)
-        ) {
-            appGraph(navController)
+            Scaffold(
+                modifier = Modifier.weight(1f),
+                containerColor = MaterialTheme.colorScheme.background,
+                bottomBar = {
+                    if (!wide && showNav) {
+                        AppBottomBar(
+                            selectedRoute = selectedRoute,
+                            onSelect = ::navigateTab,
+                            onCapture = { navController.navigate(Routes.CAPTURE) }
+                        )
+                    }
+                }
+            ) { padding ->
+                NavHost(
+                    navController = navController,
+                    startDestination = Routes.HOME,
+                    modifier = Modifier.padding(padding)
+                ) {
+                    appGraph(navController, ::navigateTab)
+                }
+            }
         }
     }
 }
 
 private fun NavGraphBuilder.appGraph(
-    navController: androidx.navigation.NavHostController
+    navController: androidx.navigation.NavHostController,
+    navigateTab: (String) -> Unit
 ) {
     composable(Routes.HOME) {
         HomeScreen(
             onCapture = { navController.navigate(Routes.CAPTURE) },
             onOpenBalance = { navController.navigate(Routes.BALANCE) },
             onOpenCategory = { navController.navigate(Routes.categoryDetail(it)) },
-            onOpenSettings = { navController.navigate(Routes.SETTINGS) }
+            onOpenSettings = { navController.navigate(Routes.SETTINGS) },
+            onOpenCategories = { navController.navigate(Routes.CATEGORIES) },
+            onOpenWeek = { navigateTab(Routes.WEEKLY) },
+            onOpenBills = { navigateTab(Routes.FIXED) }
         )
+    }
+
+    composable(Routes.WEEKLY) {
+        WeeklyScreen(onOpenReceipt = { navController.navigate(Routes.receiptDetail(it)) })
     }
 
     composable(Routes.CATEGORIES) {

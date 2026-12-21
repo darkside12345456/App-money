@@ -149,6 +149,29 @@ class GestorRepository(
     fun observeReceiptWithItems(id: Long): Flow<ReceiptWithItems?> =
         receiptDao.observeReceiptWithItems(id)
 
+    /** Gastos entre duas datas (ex.: a semana atual), mais recentes primeiro. */
+    fun observeReceiptsBetween(startMillis: Long, endMillis: Long): Flow<List<ReceiptEntity>> =
+        receiptDao.observeReceiptsBetween(startMillis, endMillis)
+
+    /**
+     * Regista um gasto rápido (sem fatura/fotografia): descrição, valor,
+     * categoria e dia. Fica guardado como uma fatura sem itens.
+     */
+    suspend fun addQuickExpense(
+        description: String,
+        amount: Double,
+        categoryId: String,
+        dateMillis: Long
+    ): Long = saveReceipt(
+        merchant = description.ifBlank { "Gasto" },
+        categoryId = categoryId,
+        total = amount,
+        dateMillis = dateMillis,
+        items = emptyList(),
+        imagePath = null,
+        rawText = null
+    )
+
     fun observeReceiptsTotal(monthKey: String): Flow<Double> =
         receiptDao.observeMonthTotal(monthKey)
 

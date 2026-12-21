@@ -12,6 +12,9 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import com.despesas.gestor.util.Week
+import com.despesas.gestor.util.totalsByWeekday
+import java.time.LocalDate
 
 data class HomeUiState(
     val monthKey: String = Dates.currentMonthKey(),
@@ -19,8 +22,13 @@ data class HomeUiState(
     val receiptsTotal: Double = 0.0,
     val fixedTotal: Double = 0.0,
     val categoryTotals: List<CategoryTotal> = emptyList(),
-    val budgets: Map<String, Double> = emptyMap()
+    val budgets: Map<String, Double> = emptyMap(),
+    val weekTotals: List<Double> = List(7) { 0.0 },
+    val billsCount: Int = 0,
+    val billsPaid: Int = 0
 ) {
+    val weekTotal: Double get() = weekTotals.sum()
+    val todayIndex: Int get() = LocalDate.now(Dates.zone).dayOfWeek.value - 1
     val spent: Double get() = receiptsTotal + fixedTotal
     val remaining: Double get() = income - spent
     val budgetFraction: Float
@@ -33,7 +41,24 @@ data class HomeUiState(
 @OptIn(ExperimentalCoroutinesApi::class)
 class HomeViewModel(private val repo: GestorRepository) : ViewModel() {
 
-    val state: StateFlow<HomeUiState> = repo.selectedMonth.flatMapLatest { monthKey ->
+    private val thisWeek = Week.of(LocalDate.now(Dates.zone))
+
+    /** Gastos desta semana e contas do mês, para os cartões-resumo. */
+    private val extras = combine(
+        repo.observeReceiptsBetween(
+            Dates.startOfDayMillis(thisWeek.start),
+            Dates.startOfDayMillis(thisWeek.end.plusDays(1))
+        ),
+        repo.selectedMonth.flatMapLatest { repo.observeFixedExpenses(it) }
+    ) { week, bills ->
+        Triple(
+            totalsByWeekday(thisWeek, week.map { Dates.toLocalDate(it.dateMillis) to it.total }),
+            bills.size,
+            bills.count { it.paid }
+        )
+    }
+
+    private val monthState = repo.selectedMonth.flatMapLatest { monthKey ->
         combine(
             repo.observeEffectiveIncome(monthKey),
             repo.observeReceiptsTotal(monthKey),
@@ -50,6 +75,10 @@ class HomeViewModel(private val repo: GestorRepository) : ViewModel() {
                 budgets = budgets.associate { it.categoryId to it.amount }
             )
         }
+    }
+
+    val state: StateFlow<HomeUiState> = combine(monthState, extras) { month, (week, count, paid) ->
+        month.copy(weekTotals = week, billsCount = count, billsPaid = paid)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), HomeUiState())
 
     fun setIncome(amount: Double) {

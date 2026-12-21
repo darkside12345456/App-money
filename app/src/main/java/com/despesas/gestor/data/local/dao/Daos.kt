@@ -149,6 +149,13 @@ interface ReceiptDao {
     @Query("SELECT * FROM receipts WHERE monthKey = :monthKey ORDER BY dateMillis DESC")
     fun observeAllReceipts(monthKey: String): Flow<List<ReceiptEntity>>
 
+    /** Faturas/gastos com data em [startMillis, endMillis[ (ex.: uma semana). */
+    @Query(
+        "SELECT * FROM receipts WHERE dateMillis >= :startMillis AND dateMillis < :endMillis " +
+            "ORDER BY dateMillis DESC, id DESC"
+    )
+    fun observeReceiptsBetween(startMillis: Long, endMillis: Long): Flow<List<ReceiptEntity>>
+
     // Backup
     @Query("SELECT * FROM receipts")
     suspend fun getAllReceipts(): List<ReceiptEntity>

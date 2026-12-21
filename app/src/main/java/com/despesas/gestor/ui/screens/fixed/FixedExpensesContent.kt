@@ -1,65 +1,103 @@
 package com.despesas.gestor.ui.screens.fixed
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.Bolt
-import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.RadioButtonUnchecked
+import androidx.compose.material.icons.outlined.House
+import androidx.compose.material.icons.outlined.LiveTv
+import androidx.compose.material.icons.outlined.LocalFireDepartment
 import androidx.compose.material.icons.outlined.ReceiptLong
-import androidx.compose.material.icons.outlined.Repeat
+import androidx.compose.material.icons.outlined.Smartphone
+import androidx.compose.material.icons.outlined.WaterDrop
+import androidx.compose.material.icons.outlined.Wifi
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.despesas.gestor.data.local.entity.FixedExpenseEntity
+import com.despesas.gestor.domain.model.BillType
 import com.despesas.gestor.ui.components.AppCard
-import com.despesas.gestor.ui.components.EmptyState
+import com.despesas.gestor.ui.components.HeroCard
+import com.despesas.gestor.ui.components.HeroStat
+import com.despesas.gestor.ui.components.IconBadge
 import com.despesas.gestor.ui.components.MonthBar
+import com.despesas.gestor.ui.components.PageContainer
+import com.despesas.gestor.ui.components.ScreenHeader
+import com.despesas.gestor.ui.components.SectionHeader
+import com.despesas.gestor.ui.components.ThinProgressBar
+import com.despesas.gestor.ui.components.pagePadding
 import com.despesas.gestor.ui.repositoryViewModelFactory
-import com.despesas.gestor.util.Dates
+import com.despesas.gestor.ui.theme.LocalWideLayout
 import com.despesas.gestor.util.Money
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** Ícone de cada conta habitual. */
+fun BillType.icon(): ImageVector = when (this) {
+    BillType.AGUA -> Icons.Outlined.WaterDrop
+    BillType.LUZ -> Icons.Outlined.Bolt
+    BillType.GAS -> Icons.Outlined.LocalFireDepartment
+    BillType.RENDA -> Icons.Outlined.House
+    BillType.INTERNET -> Icons.Outlined.Wifi
+    BillType.TELEMOVEL -> Icons.Outlined.Smartphone
+    BillType.STREAMING -> Icons.Outlined.LiveTv
+}
+
+/** Cor de cada conta habitual. */
+fun BillType.color(): Color = when (this) {
+    BillType.AGUA -> Color(0xFF2F8FE0)
+    BillType.LUZ -> Color(0xFFE5A100)
+    BillType.GAS -> Color(0xFFFF7A59)
+    BillType.RENDA -> Color(0xFF6E56F0)
+    BillType.INTERNET -> Color(0xFF22A57A)
+    BillType.TELEMOVEL -> Color(0xFF3D7BD9)
+    BillType.STREAMING -> Color(0xFFE5484D)
+}
+
+/** O que está a ser editado no diálogo. */
+private data class BillEdit(val type: BillType?, val existing: FixedExpenseEntity?)
+
 @Composable
 fun FixedExpensesScreen(
     viewModel: FixedExpensesViewModel = viewModel(
@@ -67,199 +105,345 @@ fun FixedExpensesScreen(
     )
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    var showAdd by remember { mutableStateOf(false) }
+    FixedContent(
+        state = state,
+        onPreviousMonth = viewModel::previousMonth,
+        onNextMonth = viewModel::nextMonth,
+        onCurrentMonth = viewModel::currentMonth,
+        onSaveBill = viewModel::saveBill,
+        onTogglePaid = viewModel::togglePaid,
+        onDelete = viewModel::delete,
+        onCopyRecurring = viewModel::copyRecurring
+    )
+}
+
+/** Desenho do ecrã das contas (sem ViewModel, para poder ser pré-visualizado). */
+@Composable
+fun FixedContent(
+    state: FixedUiState,
+    onPreviousMonth: () -> Unit,
+    onNextMonth: () -> Unit,
+    onCurrentMonth: () -> Unit,
+    onSaveBill: (FixedExpenseEntity?, String, String?, Double, Boolean, Boolean) -> Unit,
+    onTogglePaid: (FixedExpenseEntity) -> Unit,
+    onDelete: (FixedExpenseEntity) -> Unit,
+    onCopyRecurring: ((Int) -> Unit) -> Unit
+) {
+    var editing by remember { mutableStateOf<BillEdit?>(null) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    val columns = if (LocalWideLayout.current) 4 else 2
 
-    Scaffold(
-        snackbarHost = { SnackbarHost(snackbar) },
-        floatingActionButton = {
-            FloatingActionButton(onClick = { showAdd = true }) {
-                Icon(Icons.Filled.Add, contentDescription = "Adicionar conta")
-            }
-        }
-    ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp)) {
-            Spacer(Modifier.height(16.dp))
-            Text("Despesas fixas", style = MaterialTheme.typography.headlineMedium)
-            Spacer(Modifier.height(4.dp))
-            MonthBar(
-                monthLabel = state.monthLabel,
-                onPrevious = viewModel::previousMonth,
-                onNext = viewModel::nextMonth,
-                isCurrentMonth = state.isCurrentMonth,
-                onCurrent = viewModel::currentMonth
-            )
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+    Box(Modifier.fillMaxSize()) {
+        PageContainer {
+            Column(
+                Modifier
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = pagePadding())
             ) {
-                Text(
-                    "Total: ${Money.format(state.total)}",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                ScreenHeader(title = "Contas fixas", subtitle = "Contas da casa")
+                MonthBar(
+                    monthLabel = state.monthLabel,
+                    onPrevious = onPreviousMonth,
+                    onNext = onNextMonth,
+                    isCurrentMonth = state.isCurrentMonth,
+                    onCurrent = onCurrentMonth
                 )
-                TextButton(onClick = {
-                    viewModel.copyRecurring { created ->
-                        scope.launch {
-                            snackbar.showSnackbar(
-                                if (created > 0) "$created conta(s) recorrente(s) copiada(s)"
-                                else "Sem contas recorrentes para copiar"
-                            )
-                        }
-                    }
-                }) {
-                    Icon(Icons.Outlined.Repeat, contentDescription = null)
-                    Spacer(Modifier.width(4.dp))
-                    Text("Copiar recorrentes")
-                }
-            }
-            Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(8.dp))
+                SummaryHero(state)
+                Spacer(Modifier.height(16.dp))
 
-            if (state.expenses.isEmpty()) {
-                EmptyState(
-                    title = "Sem contas registadas",
-                    subtitle = "Regista as tuas contas de luz, água, gás, internet, etc.",
-                    icon = Icons.Outlined.ReceiptLong
-                )
-            } else {
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    items(state.expenses, key = { it.id }) { expense ->
-                        AppCard {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                IconButton(onClick = { viewModel.togglePaid(expense) }) {
-                                    Icon(
-                                        if (expense.paid) Icons.Outlined.CheckCircle
-                                        else Icons.Outlined.RadioButtonUnchecked,
-                                        contentDescription = "Pago",
-                                        tint = if (expense.paid) MaterialTheme.colorScheme.primary
-                                        else MaterialTheme.colorScheme.outline
-                                    )
-                                }
-                                Spacer(Modifier.width(4.dp))
-                                Column(Modifier.weight(1f)) {
-                                    Text(
-                                        expense.name +
-                                            (expense.provider?.let { " · $it" } ?: ""),
-                                        style = MaterialTheme.typography.titleMedium,
-                                        textDecoration = if (expense.paid)
-                                            TextDecoration.LineThrough else null
-                                    )
-                                    Text(
-                                        Dates.formatDate(expense.dateMillis) +
-                                            if (expense.recurring) "  ·  🔁 recorrente" else "",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                Text(
-                                    Money.format(expense.amount),
-                                    style = MaterialTheme.typography.titleMedium
+                SectionHeader(
+                    title = "As tuas contas",
+                    action = "Copiar do mês anterior",
+                    onAction = {
+                        onCopyRecurring { created ->
+                            scope.launch {
+                                snackbar.showSnackbar(
+                                    if (created > 0) "$created conta(s) copiada(s) do mês anterior"
+                                    else "Não há contas recorrentes para copiar"
                                 )
-                                IconButton(onClick = { viewModel.delete(expense) }) {
-                                    Icon(
-                                        Icons.Outlined.Delete,
-                                        contentDescription = "Apagar",
-                                        tint = MaterialTheme.colorScheme.outline
-                                    )
-                                }
                             }
                         }
                     }
-                    item { Spacer(Modifier.height(80.dp)) }
+                )
+                BillType.entries.chunked(columns).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        row.forEach { type ->
+                            val expense = state.bills[type]
+                            BillTile(
+                                type = type,
+                                expense = expense,
+                                modifier = Modifier.weight(1f),
+                                onClick = { editing = BillEdit(type, expense) },
+                                onTogglePaid = { expense?.let(onTogglePaid) }
+                            )
+                        }
+                        repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                    Spacer(Modifier.height(12.dp))
                 }
+
+                SectionHeader(
+                    title = "Outras contas",
+                    action = "+ Adicionar",
+                    onAction = { editing = BillEdit(null, null) }
+                )
+                if (state.otherBills.isEmpty()) {
+                    Text(
+                        "Seguros, ginásio, condomínio… adiciona aqui qualquer outra conta mensal.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 4.dp)
+                    )
+                } else {
+                    AppCard {
+                        Column {
+                            state.otherBills.forEach { expense ->
+                                OtherBillRow(
+                                    expense = expense,
+                                    onClick = { editing = BillEdit(null, expense) },
+                                    onTogglePaid = { onTogglePaid(expense) }
+                                )
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(32.dp))
             }
         }
+        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
     }
 
-    if (showAdd) {
-        AddFixedExpenseDialog(
-            onDismiss = { showAdd = false },
-            onConfirm = { name, provider, amount, date, paid, recurring ->
-                viewModel.add(name, provider, amount, date, paid, recurring)
-                showAdd = false
+    editing?.let { edit ->
+        BillDialog(
+            edit = edit,
+            onDismiss = { editing = null },
+            onSave = { name, provider, amount, paid, recurring ->
+                onSaveBill(edit.existing, name, provider, amount, paid, recurring)
+                editing = null
+            },
+            onDelete = edit.existing?.let { existing ->
+                {
+                    onDelete(existing)
+                    editing = null
+                }
             }
         )
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-private fun AddFixedExpenseDialog(
-    onDismiss: () -> Unit,
-    onConfirm: (String, String?, Double, Long, Boolean, Boolean) -> Unit
-) {
-    var name by remember { mutableStateOf("") }
-    var provider by remember { mutableStateOf("") }
-    var amount by remember { mutableStateOf("") }
-    var paid by remember { mutableStateOf(false) }
-    var recurring by remember { mutableStateOf(true) }
-    val dateMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
+private fun SummaryHero(state: FixedUiState) {
+    HeroCard {
+        Text(
+            "Total das contas do mês",
+            style = MaterialTheme.typography.labelMedium,
+            color = Color.White.copy(alpha = 0.8f)
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(Money.format(state.total), style = MaterialTheme.typography.displaySmall, color = Color.White)
+        Spacer(Modifier.height(14.dp))
+        val fraction = if (state.total > 0) (state.paidTotal / state.total).toFloat() else 0f
+        ThinProgressBar(
+            fraction = fraction,
+            color = Color.White,
+            track = Color.White.copy(alpha = 0.22f)
+        )
+        Spacer(Modifier.height(14.dp))
+        Row(Modifier.fillMaxWidth()) {
+            HeroStat("Pagas", "${state.paidCount} de ${state.expenses.size}", Modifier.weight(1f))
+            HeroStat("Já pago", Money.format(state.paidTotal), Modifier.weight(1f))
+            HeroStat("Por pagar", Money.format(state.total - state.paidTotal), Modifier.weight(1f))
+        }
+    }
+}
 
-    val presets = listOf("Luz", "Água", "Gás", "Internet", "Telemóvel", "Renda")
+@Composable
+private fun BillTile(
+    type: BillType,
+    expense: FixedExpenseEntity?,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+    onTogglePaid: () -> Unit
+) {
+    val set = expense != null
+    Surface(
+        modifier = modifier.clip(RoundedCornerShape(22.dp)).clickable { onClick() },
+        shape = RoundedCornerShape(22.dp),
+        color = if (set) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+        border = BorderStroke(
+            1.dp,
+            if (set) type.color().copy(alpha = 0.35f) else MaterialTheme.colorScheme.outlineVariant
+        )
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconBadge(type.icon(), type.color(), size = 40.dp)
+                Spacer(Modifier.weight(1f))
+                if (expense != null) PaidDot(paid = expense.paid, onClick = onTogglePaid)
+            }
+            Spacer(Modifier.height(14.dp))
+            Text(type.label, style = MaterialTheme.typography.titleSmall)
+            Spacer(Modifier.height(2.dp))
+            if (expense != null) {
+                Text(
+                    Money.format(expense.amount),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    expense.provider ?: if (expense.paid) "Paga" else "Por pagar",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            } else {
+                Text(
+                    "+ Definir valor",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = type.color()
+                )
+                Text(
+                    " ",
+                    style = MaterialTheme.typography.labelMedium
+                )
+            }
+        }
+    }
+}
+
+/** Círculo que indica (e alterna) se a conta está paga. */
+@Composable
+private fun PaidDot(paid: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .size(28.dp)
+            .clip(CircleShape)
+            .background(if (paid) MaterialTheme.colorScheme.primary else Color.Transparent)
+            .then(
+                if (paid) Modifier else Modifier.background(MaterialTheme.colorScheme.surfaceVariant)
+            )
+            .clickable { onClick() },
+        contentAlignment = Alignment.Center
+    ) {
+        if (paid) {
+            Icon(
+                Icons.Filled.Check,
+                contentDescription = "Paga",
+                tint = MaterialTheme.colorScheme.onPrimary,
+                modifier = Modifier.size(16.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun OtherBillRow(
+    expense: FixedExpenseEntity,
+    onClick: () -> Unit,
+    onTogglePaid: () -> Unit
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .clickable { onClick() }
+            .padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        IconBadge(Icons.Outlined.ReceiptLong, MaterialTheme.colorScheme.secondary, size = 40.dp)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(expense.name, style = MaterialTheme.typography.titleSmall)
+            Text(
+                expense.provider ?: if (expense.paid) "Paga" else "Por pagar",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Text(
+            Money.format(expense.amount),
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold
+        )
+        Spacer(Modifier.width(12.dp))
+        PaidDot(paid = expense.paid, onClick = onTogglePaid)
+    }
+}
+
+@Composable
+private fun BillDialog(
+    edit: BillEdit,
+    onDismiss: () -> Unit,
+    onSave: (String, String?, Double, Boolean, Boolean) -> Unit,
+    onDelete: (() -> Unit)?
+) {
+    val existing = edit.existing
+    var name by remember { mutableStateOf(existing?.name ?: edit.type?.label ?: "") }
+    var amount by remember {
+        mutableStateOf(existing?.amount?.let { String.format("%.2f", it).replace('.', ',') } ?: "")
+    }
+    var provider by remember { mutableStateOf(existing?.provider ?: "") }
+    var paid by remember { mutableStateOf(existing?.paid ?: false) }
+    var recurring by remember { mutableStateOf(existing?.recurring ?: true) }
+    val value = amount.replace(',', '.').toDoubleOrNull() ?: 0.0
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Nova conta") },
+        icon = edit.type?.let { type -> { IconBadge(type.icon(), type.color()) } },
+        title = { Text(edit.type?.label ?: if (existing != null) "Editar conta" else "Nova conta") },
         text = {
             Column {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    presets.forEach { preset ->
-                        AssistChip(
-                            onClick = { name = preset },
-                            label = { Text(preset) }
-                        )
-                    }
+                if (edit.type == null) {
+                    OutlinedTextField(
+                        value = name,
+                        onValueChange = { name = it },
+                        label = { Text("Nome (ex.: Seguro do carro)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(Modifier.height(8.dp))
                 }
-                Spacer(Modifier.height(8.dp))
                 OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text("Nome (ex.: Luz)") },
+                    value = amount,
+                    onValueChange = { amount = it.filter { c -> c.isDigit() || c == ',' || c == '.' } },
+                    label = { Text("Valor deste mês (€)") },
                     singleLine = true,
+                    textStyle = MaterialTheme.typography.headlineSmall,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(Modifier.height(8.dp))
                 OutlinedTextField(
                     value = provider,
                     onValueChange = { provider = it },
-                    label = { Text("Fornecedor (opcional)") },
+                    label = { Text("Fornecedor (opcional, ex.: EDP, MEO)") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-                Spacer(Modifier.height(8.dp))
-                OutlinedTextField(
-                    value = amount,
-                    onValueChange = { amount = it.filter { c -> c.isDigit() || c == ',' || c == '.' } },
-                    label = { Text("Valor (€)") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(Modifier.height(8.dp))
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(
-                        selected = paid,
-                        onClick = { paid = !paid },
-                        label = { Text("Já paga") }
-                    )
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(selected = paid, onClick = { paid = !paid }, label = { Text("Já paga") })
                     FilterChip(
                         selected = recurring,
                         onClick = { recurring = !recurring },
-                        label = { Text("Recorrente") }
+                        label = { Text("Todos os meses") }
                     )
+                }
+                if (onDelete != null) {
+                    Spacer(Modifier.height(4.dp))
+                    TextButton(onClick = onDelete) {
+                        Text("Remover deste mês", color = MaterialTheme.colorScheme.error)
+                    }
                 }
             }
         },
         confirmButton = {
             TextButton(
-                onClick = {
-                    val value = amount.replace('.', ',').replace(',', '.').toDoubleOrNull() ?: 0.0
-                    if (name.isNotBlank() && value > 0) {
-                        onConfirm(name.trim(), provider.trim().ifBlank { null }, value, dateMillis, paid, recurring)
-                    }
-                }
+                enabled = value > 0.0 && name.isNotBlank(),
+                onClick = { onSave(name.trim(), provider.trim().ifBlank { null }, value, paid, recurring) }
             ) { Text("Guardar") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } }
