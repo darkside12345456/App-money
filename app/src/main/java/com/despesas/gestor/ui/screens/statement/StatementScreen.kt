@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.outlined.AccountBalance
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Payments
+import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.UploadFile
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
@@ -152,6 +153,7 @@ fun StatementScreen(
                         Summary(state)
                         Spacer(Modifier.height(18.dp))
                         MissingSection(state, viewModel)
+                        if (result.transfers.isNotEmpty()) TransfersSection(result.transfers, viewModel::markAsPayment)
                         if (result.matched.isNotEmpty()) MatchedSection(result.matched)
                         if (result.onlyInApp.isNotEmpty()) OnlyInAppSection(result.onlyInApp)
                         if (result.incomes.isNotEmpty()) IncomesSection(result.incomes.size, result.incomes.sumOf { it.amount })
@@ -277,6 +279,14 @@ private fun Summary(state: StatementUiState) {
             HeroStat("Já registados", "$done", Modifier.weight(1f))
             HeroStat("Em falta", Money.format(r.missingTotal), Modifier.weight(1f))
         }
+        if (r.transfers.isNotEmpty()) {
+            Spacer(Modifier.height(12.dp))
+            Text(
+                "↔ ${r.transfers.size} transferência(s) entre contas (${Money.format(r.transfersTotal)}) não contam como gasto",
+                style = MaterialTheme.typography.labelMedium,
+                color = Color.White.copy(alpha = 0.85f)
+            )
+        }
     }
 }
 
@@ -297,7 +307,8 @@ private fun MissingSection(state: StatementUiState, vm: StatementViewModel) {
                     m, choice,
                     onToggle = { vm.toggle(i) },
                     onCategory = { vm.setCategory(i, it) },
-                    onBill = { vm.setBill(i, it) }
+                    onBill = { vm.setBill(i, it) },
+                    onTransfer = { vm.markAsTransfer(i) }
                 )
                 if (i < r.missing.lastIndex) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             }
@@ -305,7 +316,7 @@ private fun MissingSection(state: StatementUiState, vm: StatementViewModel) {
     }
     Spacer(Modifier.height(10.dp))
     Text(
-        "Levantamentos e transferências vêm desmarcados: normalmente não são gastos.",
+        "Levantamentos vêm desmarcados: o dinheiro só é gasto depois.",
         style = MaterialTheme.typography.labelMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant
     )
@@ -330,7 +341,8 @@ private fun MissingRow(
     choice: MissingChoice,
     onToggle: () -> Unit,
     onCategory: (ExpenseCategory) -> Unit,
-    onBill: (BillType) -> Unit
+    onBill: (BillType) -> Unit,
+    onTransfer: () -> Unit
 ) {
     var menu by remember { mutableStateOf(false) }
     Row(
@@ -379,6 +391,11 @@ private fun MissingRow(
                             onClick = { onBill(b); menu = false }
                         )
                     }
+                    HorizontalDivider()
+                    DropdownMenuItem(
+                        text = { Text("Não é gasto · transferência entre contas") },
+                        onClick = { onTransfer(); menu = false }
+                    )
                 }
             }
         }
@@ -388,6 +405,45 @@ private fun MissingRow(
             fontWeight = FontWeight.Bold
         )
     }
+}
+
+@Composable
+private fun TransfersSection(transfers: List<MissingMovement>, onPayment: (Int) -> Unit) {
+    SectionHeader("Transferências entre contas (${transfers.size})")
+    AppCard {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(
+                "Não contam como gasto: é dinheiro que passou para outra conta e vai " +
+                    "aparecer no extrato dessa conta. Se alguma foi um pagamento, toca em \"É pagamento\".",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            transfers.forEachIndexed { i, t ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconBadge(Icons.Outlined.SwapHoriz, MaterialTheme.colorScheme.secondary, size = 32.dp)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(t.suggestedName, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            "${Dates.formatDate(t.movement.dateMillis)} · ${Money.format(t.movement.absAmount)}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = { onPayment(i) },
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+                    ) { Text("É pagamento") }
+                }
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Row {
+                Text("Total transferido (não conta)", style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
+                Text(Money.format(transfers.sumOf { it.movement.absAmount }), style = MaterialTheme.typography.labelLarge)
+            }
+        }
+    }
+    Spacer(Modifier.height(18.dp))
 }
 
 @Composable

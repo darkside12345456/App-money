@@ -181,4 +181,24 @@ class StatementTest {
         assertEquals("Ordenado", legacy.income.single().name)
         assertTrue(legacy.goals.isEmpty())
     }
+
+    @Test
+    fun transfersAreListedButNotCountedAsExpenses() {
+        val movements = listOf(
+            BankMovement(day(2026, 12, 2), "TRF P/ CONTA CONJUNTA", -300.0),
+            BankMovement(day(2026, 12, 3), "REVOLUT**1234", -50.0),
+            BankMovement(day(2026, 12, 4), "COMPRA 1234 LIDL", -20.0)
+        )
+        val r = StatementReconciler.reconcile(movements, emptyList(), emptyList())
+        assertEquals(2, r.transfers.size)
+        assertEquals(350.0, r.transfersTotal, 1e-9)
+        assertEquals(1, r.missing.size)
+        assertEquals(1, r.expenseCount)
+        assertEquals(20.0, r.missingTotal, 1e-9)
+
+        val payment = StatementReconciler.asPayment(r.transfers.first())
+        assertEquals(ExpenseCategory.PAGAMENTOS, payment.category)
+        assertTrue(payment.selectedByDefault)
+        assertFalse(StatementReconciler.isTransfer("COMPRA CONTINENTE"))
+    }
 }

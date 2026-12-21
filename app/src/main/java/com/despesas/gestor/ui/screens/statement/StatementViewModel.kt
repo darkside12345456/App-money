@@ -9,6 +9,7 @@ import com.despesas.gestor.data.repository.StatementAddition
 import com.despesas.gestor.data.statement.Reconciliation
 import com.despesas.gestor.data.statement.StatementException
 import com.despesas.gestor.data.statement.StatementReader
+import com.despesas.gestor.data.statement.StatementReconciler
 import com.despesas.gestor.domain.model.BillType
 import com.despesas.gestor.domain.model.ExpenseCategory
 import com.despesas.gestor.util.Dates
@@ -84,6 +85,33 @@ class StatementViewModel(
     fun setBill(index: Int, bill: BillType) =
         updateChoice(index) { it.copy(bill = bill, selected = true) }
 
+    /** Uma transferência que afinal foi um pagamento: passa a contar como gasto. */
+    fun markAsPayment(transferIndex: Int) = _state.update { s ->
+        val r = s.result ?: return@update s
+        val t = r.transfers.getOrNull(transferIndex) ?: return@update s
+        val payment = StatementReconciler.asPayment(t)
+        s.copy(
+            result = r.copy(
+                transfers = r.transfers.filterIndexed { i, _ -> i != transferIndex },
+                missing = listOf(payment) + r.missing
+            ),
+            choices = listOf(MissingChoice(true, payment.category, null)) + s.choices
+        )
+    }
+
+    /** Um gasto em falta que afinal é uma transferência entre contas: deixa de contar. */
+    fun markAsTransfer(missingIndex: Int) = _state.update { s ->
+        val r = s.result ?: return@update s
+        val m = r.missing.getOrNull(missingIndex) ?: return@update s
+        s.copy(
+            result = r.copy(
+                missing = r.missing.filterIndexed { i, _ -> i != missingIndex },
+                transfers = (r.transfers + m).sortedByDescending { it.movement.dateMillis }
+            ),
+            choices = s.choices.filterIndexed { i, _ -> i != missingIndex }
+        )
+    }
+
     fun selectAll(selected: Boolean) = _state.update { s ->
         s.copy(choices = s.choices.map { it.copy(selected = selected) })
     }
@@ -112,8 +140,20 @@ class StatementViewModel(
         viewModelScope.launch {
             val added = repo.addStatementExpenses(additions)
             // Volta a comparar: o que foi adicionado passa a "já registado".
-            val movements = result.matched.map { it.movement } + result.missing.map { it.movement } + result.incomes
-            val updated = repo.reconcileStatement(movements)
+            val movements = result.matched.map { it.movement } + result.missing.map { it.movement } +
+                result.transfers.map { it.movement } + result.incomes
+            val fresh = repo.reconcileStatement(movements)
+            // Mantém como transferência o que o utilizador marcou assim.
+            val keptTransfers = result.transfers.map { it.movement }.toSet()
+            // e como pagamento as transferências que o utilizador mudou mas não adicionou.
+            val all = fresh.missing + fresh.transfers
+            val updated = fresh.copy(
+                missing = all.filter { it.movement !in keptTransfers }
+                    .map { if (StatementReconciler.isTransfer(it.movement.description)) StatementReconciler.asPayment(it) else it }
+                    .sortedByDescending { it.movement.dateMillis },
+                transfers = all.filter { it.movement in keptTransfers }
+                    .sortedByDescending { it.movement.dateMillis }
+            )
             _state.value = s.copy(
                 loading = false,
                 result = updated,

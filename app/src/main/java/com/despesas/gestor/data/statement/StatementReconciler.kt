@@ -34,8 +34,16 @@ data class Reconciliation(
     val missing: List<MissingMovement>,
     /** Registado na app, no período do extrato, mas sem movimento (ex.: dinheiro). */
     val onlyInApp: List<AppEntry>,
-    val incomes: List<BankMovement>
+    val incomes: List<BankMovement>,
+    /**
+     * Transferências entre contas (ex.: para a conta da mulher, poupança,
+     * Revolut). Aparecem, mas não contam como gasto — o dinheiro vai ser
+     * gasto (e registado) a partir da outra conta.
+     */
+    val transfers: List<MissingMovement> = emptyList()
 ) {
+    val transfersTotal: Double get() = transfers.sumOf { it.movement.absAmount }
+
     val expenseCount: Int get() = matched.size + missing.size
     val missingTotal: Double get() = missing.sumOf { it.movement.absAmount }
 }
@@ -89,9 +97,10 @@ object StatementReconciler {
             matched += MatchedMovement(expenses[c.m], entries[c.e])
         }
 
-        val missing = expenses.indices
+        val (transfers, missing) = expenses.indices
             .filter { it !in usedMovements }
             .map { suggest(expenses[it]) }
+            .partition { isTransfer(it.movement.description) }
 
         val onlyInApp = if (movements.isEmpty()) emptyList() else {
             val from = movements.minOf { it.dateMillis }
@@ -106,12 +115,31 @@ object StatementReconciler {
             matched = matched.sortedByDescending { it.movement.dateMillis },
             missing = missing.sortedByDescending { it.movement.dateMillis },
             onlyInApp = onlyInApp.sortedByDescending { it.dateMillis },
-            incomes = movements.filter { !it.isExpense }.sortedByDescending { it.dateMillis }
+            incomes = movements.filter { !it.isExpense }.sortedByDescending { it.dateMillis },
+            transfers = transfers.sortedByDescending { it.movement.dateMillis }
         )
     }
 
-    private val NOT_A_PURCHASE = listOf(
-        "levantamento", "lev ", "lev.", "transf", "trf", "poupanca", "amortiz", "atm"
+    private val NOT_A_PURCHASE = listOf("levantamento", "lev ", "lev.", "amortiz", "atm")
+
+    private val TRANSFER_WORDS = listOf(
+        "transf", "trf", "transfer", "poupanca", "entre contas", "para conta",
+        "conta poupanca", "revolut", "top-up", "topup", "wise", "moey", "n26"
+    )
+
+    /** Verdadeiro se a descrição parece uma transferência (não um gasto). */
+    fun isTransfer(description: String): Boolean {
+        val n = StatementParser.norm(description)
+        return TRANSFER_WORDS.any { word ->
+            Regex("""(?<![\p{L}])${Regex.escape(word)}""").containsMatchIn(n)
+        }
+    }
+
+    /** Transformar uma transferência num pagamento (gasto na categoria Pagamentos). */
+    fun asPayment(transfer: MissingMovement): MissingMovement = transfer.copy(
+        category = ExpenseCategory.PAGAMENTOS,
+        bill = null,
+        selectedByDefault = true
     )
 
     fun suggest(movement: BankMovement): MissingMovement {

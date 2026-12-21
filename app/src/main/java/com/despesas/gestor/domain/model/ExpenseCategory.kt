@@ -130,6 +130,15 @@ enum class ExpenseCategory(
             "ageas", "allianz", "zurich", "generali", "mapfre", "renda",
             "condominio", "condomínio", "imi", "iuc"
         )
+    ),
+    PAGAMENTOS(
+        id = "pagamentos",
+        displayName = "Pagamentos",
+        keywords = listOf(
+            "pagamentos", "pagamento de servicos", "pagamento de serviços",
+            "pag servicos", "pag. servicos", "pagamento ao estado", "financas",
+            "finanças", "seguranca social", "segurança social", "seg social"
+        )
     );
 
     companion object {
