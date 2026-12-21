@@ -9,6 +9,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import com.despesas.gestor.data.local.dao.BudgetDao
 import com.despesas.gestor.data.local.dao.FixedExpenseDao
 import com.despesas.gestor.data.local.dao.GoalDao
+import com.despesas.gestor.data.local.dao.TransferDao
 import com.despesas.gestor.data.local.dao.IncomeDao
 import com.despesas.gestor.data.local.dao.ReceiptDao
 import com.despesas.gestor.data.local.dao.ShoppingDao
@@ -17,6 +18,7 @@ import com.despesas.gestor.data.local.entity.FixedExpenseEntity
 import com.despesas.gestor.data.local.entity.IncomeSourceEntity
 import com.despesas.gestor.data.local.entity.ReceiptEntity
 import com.despesas.gestor.data.local.entity.SavingsGoalEntity
+import com.despesas.gestor.data.local.entity.TransferEntity
 import com.despesas.gestor.data.local.entity.ReceiptItemEntity
 import com.despesas.gestor.data.local.entity.ShoppingItemEntity
 import com.despesas.gestor.data.local.entity.ShoppingListEntity
@@ -30,9 +32,10 @@ import com.despesas.gestor.data.local.entity.ShoppingListEntity
         ShoppingListEntity::class,
         ShoppingItemEntity::class,
         BudgetEntity::class,
-        SavingsGoalEntity::class
+        SavingsGoalEntity::class,
+        TransferEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -42,8 +45,24 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun shoppingDao(): ShoppingDao
     abstract fun budgetDao(): BudgetDao
     abstract fun goalDao(): GoalDao
+    abstract fun transferDao(): TransferDao
 
     companion object {
+        /** v4: transferências entre contas (guardadas, mas sem contar como gasto). */
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `transfers` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`description` TEXT NOT NULL, `amount` REAL NOT NULL, " +
+                        "`dateMillis` INTEGER NOT NULL, `monthKey` TEXT NOT NULL)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_transfers_monthKey` ON `transfers` (`monthKey`)"
+                )
+            }
+        }
+
         /**
          * v3: o ordenado passa a "fontes de rendimento" (várias por mês) e
          * surgem os objetivos de poupança. Os dados existentes são mantidos:
@@ -84,7 +103,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "gestor.db"
                 )
-                    .addMigrations(MIGRATION_2_3)
+                    .addMigrations(MIGRATION_2_3, MIGRATION_3_4)
                     // Pré-lançamento: sem dados reais a preservar, evita
                     // escrever migrações manuais enquanto o esquema estabiliza.
                     .fallbackToDestructiveMigration()

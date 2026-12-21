@@ -20,6 +20,8 @@ import com.despesas.gestor.data.local.entity.FixedExpenseEntity
 import com.despesas.gestor.data.local.entity.IncomeSourceEntity
 import com.despesas.gestor.data.local.entity.SavingsGoalEntity
 import com.despesas.gestor.data.backup.GoalDto
+import com.despesas.gestor.data.backup.TransferDto
+import com.despesas.gestor.data.local.entity.TransferEntity
 import com.despesas.gestor.data.statement.BankMovement
 import com.despesas.gestor.data.statement.Reconciliation
 import com.despesas.gestor.data.statement.StatementReconciler
@@ -66,6 +68,7 @@ class GestorRepository(
     private val shoppingDao = db.shoppingDao()
     private val budgetDao = db.budgetDao()
     private val goalDao = db.goalDao()
+    private val transferDao = db.transferDao()
     private val budgetAlerts = BudgetAlerts(context)
 
     // Emite sempre que o utilizador altera dados (não em importações remotas),
@@ -156,7 +159,8 @@ class GestorRepository(
         return StatementReconciler.reconcile(
             movements,
             receiptDao.getBetween(from, to),
-            fixedDao.getBetween(from, to)
+            fixedDao.getBetween(from, to),
+            transferDao.getBetween(from, to)
         )
     }
 
@@ -178,6 +182,46 @@ class GestorRepository(
             } else {
                 addQuickExpense(item.name, item.amount, item.categoryId, item.dateMillis)
             }
+        }
+        return items.size
+    }
+
+    // --- Transferências entre contas (não contam como gasto) -------------------
+    fun observeTransfers(monthKey: String): Flow<List<TransferEntity>> = transferDao.observeMonth(monthKey)
+    fun observeTransfersTotal(monthKey: String): Flow<Double> = transferDao.observeMonthTotal(monthKey)
+
+    suspend fun addTransfer(description: String, amount: Double, dateMillis: Long) {
+        transferDao.insert(
+            TransferEntity(
+                description = description.ifBlank { "Transferência" },
+                amount = amount,
+                dateMillis = dateMillis,
+                monthKey = Dates.monthKey(dateMillis)
+            )
+        )
+        notifyChanged()
+    }
+
+    suspend fun deleteTransfer(transfer: TransferEntity) {
+        transferDao.delete(transfer)
+        notifyChanged()
+    }
+
+    /** Apaga a transferência guardada correspondente a um movimento do extrato. */
+    suspend fun removeStoredTransfer(movement: BankMovement) {
+        val day = 24L * 60 * 60 * 1000
+        transferDao.deleteMatching(movement.absAmount, movement.dateMillis - day, movement.dateMillis + day)
+        notifyChanged()
+    }
+
+    /** Guarda as transferências do extrato que ainda não estavam guardadas. */
+    suspend fun saveStatementTransfers(items: List<BankMovement>): Int {
+        items.forEach {
+            addTransfer(
+                StatementReconciler.cleanDescription(it.description),
+                it.absAmount,
+                it.dateMillis
+            )
         }
         return items.size
     }
@@ -374,6 +418,9 @@ class GestorRepository(
             shoppingItems = shoppingDao.getAllItems().map { ShoppingItemDto(it.id, it.listId, it.name, it.checked) },
             goals = goalDao.getAll().map {
                 GoalDto(it.id, it.name, it.target, it.saved, it.deadlineMillis, it.createdAtMillis)
+            },
+            transfers = transferDao.getAll().map {
+                TransferDto(it.id, it.description, it.amount, it.dateMillis, it.monthKey)
             }
         )
         return BackupCodec.encode(data)
@@ -384,6 +431,9 @@ class GestorRepository(
         val data = BackupCodec.decode(json)
         db.clearAllTables()
         incomeDao.insertAll(data.income.map { IncomeSourceEntity(it.id, it.monthKey, it.name, it.amount) })
+        transferDao.insertAll(data.transfers.map {
+            TransferEntity(it.id, it.description, it.amount, it.dateMillis, it.monthKey)
+        })
         goalDao.insertAll(data.goals.map {
             SavingsGoalEntity(it.id, it.name, it.target, it.saved, it.deadlineMillis, it.createdAtMillis)
         })

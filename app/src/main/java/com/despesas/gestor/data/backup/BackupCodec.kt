@@ -115,6 +115,19 @@ object BackupCodec {
             }
         })
 
+        root.put("transfers", JSONArray().apply {
+            data.transfers.forEach {
+                put(
+                    JSONObject()
+                        .put("id", it.id)
+                        .put("description", it.description)
+                        .put("amount", it.amount)
+                        .put("dateMillis", it.dateMillis)
+                        .put("monthKey", it.monthKey)
+                )
+            }
+        })
+
         return root.toString(2)
     }
 
@@ -187,6 +200,15 @@ object BackupCodec {
                     deadlineMillis = if (it.has("deadlineMillis") && !it.isNull("deadlineMillis"))
                         it.getLong("deadlineMillis") else null,
                     createdAtMillis = it.optLong("createdAtMillis", 0L)
+                )
+            },
+            transfers = root.optJSONArray("transfers").map {
+                TransferDto(
+                    id = it.getLong("id"),
+                    description = it.getString("description"),
+                    amount = it.getDouble("amount"),
+                    dateMillis = it.getLong("dateMillis"),
+                    monthKey = it.getString("monthKey")
                 )
             }
         )

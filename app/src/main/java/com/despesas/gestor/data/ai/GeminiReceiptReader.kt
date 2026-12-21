@@ -129,7 +129,7 @@ class GeminiReceiptReader(
             APENAS um objeto JSON (sem texto à volta) com este formato:
             {
               "merchant": "nome da loja",
-              "category": "uma de: supermercado, restauracao, transportes, saude, vestuario, casa, lazer, contas",
+              "category": "uma de: supermercado, restauracao, transportes, saude, vestuario, casa, lazer, contas, compras_online, pagamentos",
               "total": número (total a pagar, em euros, ponto decimal),
               "date": "AAAA-MM-DD ou null",
               "items": [ { "name": "descrição do artigo", "price": número, "quantity": número } ]

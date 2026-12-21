@@ -10,6 +10,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import com.despesas.gestor.ui.navigation.AppSideRail
 import com.despesas.gestor.ui.screens.goals.GoalsScreen
 import com.despesas.gestor.ui.screens.statement.StatementScreen
+import com.despesas.gestor.ui.screens.transfers.TransfersScreen
 import com.despesas.gestor.ui.screens.weekly.WeeklyScreen
 import com.despesas.gestor.ui.theme.LocalWideLayout
 import androidx.compose.material3.Scaffold
@@ -110,7 +111,8 @@ private fun NavGraphBuilder.appGraph(
             onOpenWeek = { navigateTab(Routes.WEEKLY) },
             onOpenBills = { navigateTab(Routes.FIXED) },
             onOpenGoals = { navController.navigate(Routes.GOALS) },
-            onOpenStatement = { navController.navigate(Routes.STATEMENT) }
+            onOpenStatement = { navController.navigate(Routes.STATEMENT) },
+            onOpenTransfers = { navController.navigate(Routes.TRANSFERS) }
         )
     }
 
@@ -119,7 +121,14 @@ private fun NavGraphBuilder.appGraph(
     }
 
     composable(Routes.STATEMENT) {
-        StatementScreen(onBack = { navController.popBackStack() })
+        StatementScreen(
+            onBack = { navController.popBackStack() },
+            onOpenTransfers = { navController.navigate(Routes.TRANSFERS) }
+        )
+    }
+
+    composable(Routes.TRANSFERS) {
+        TransfersScreen(onBack = { navController.popBackStack() })
     }
 
     composable(Routes.WEEKLY) {

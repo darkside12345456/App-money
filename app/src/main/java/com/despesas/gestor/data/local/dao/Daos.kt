@@ -13,6 +13,7 @@ import com.despesas.gestor.data.local.entity.BudgetEntity
 import com.despesas.gestor.data.local.entity.FixedExpenseEntity
 import com.despesas.gestor.data.local.entity.IncomeSourceEntity
 import com.despesas.gestor.data.local.entity.SavingsGoalEntity
+import com.despesas.gestor.data.local.entity.TransferEntity
 import com.despesas.gestor.data.local.entity.ReceiptEntity
 import com.despesas.gestor.data.local.entity.ReceiptItemEntity
 import com.despesas.gestor.data.local.entity.ShoppingItemEntity
@@ -90,6 +91,41 @@ interface IncomeDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAll(items: List<IncomeSourceEntity>)
+}
+
+@Dao
+interface TransferDao {
+    @Query("SELECT * FROM transfers WHERE monthKey = :monthKey ORDER BY dateMillis DESC, id DESC")
+    fun observeMonth(monthKey: String): Flow<List<TransferEntity>>
+
+    @Query("SELECT COALESCE(SUM(amount), 0) FROM transfers WHERE monthKey = :monthKey")
+    fun observeMonthTotal(monthKey: String): Flow<Double>
+
+    @Query("SELECT * FROM transfers WHERE dateMillis >= :startMillis AND dateMillis < :endMillis")
+    suspend fun getBetween(startMillis: Long, endMillis: Long): List<TransferEntity>
+
+    @Insert
+    suspend fun insert(transfer: TransferEntity): Long
+
+    @Delete
+    suspend fun delete(transfer: TransferEntity)
+
+    @Query(
+        """
+        DELETE FROM transfers WHERE id = (
+            SELECT id FROM transfers
+            WHERE ABS(amount - :amount) < 0.005 AND dateMillis BETWEEN :fromMillis AND :toMillis
+            LIMIT 1
+        )
+        """
+    )
+    suspend fun deleteMatching(amount: Double, fromMillis: Long, toMillis: Long)
+
+    @Query("SELECT * FROM transfers")
+    suspend fun getAll(): List<TransferEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(items: List<TransferEntity>)
 }
 
 @Dao

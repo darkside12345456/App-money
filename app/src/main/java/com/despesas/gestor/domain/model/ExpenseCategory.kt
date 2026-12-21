@@ -131,6 +131,17 @@ enum class ExpenseCategory(
             "condominio", "condomínio", "imi", "iuc"
         )
     ),
+    COMPRAS_ONLINE(
+        id = "compras_online",
+        displayName = "Compras online",
+        keywords = listOf(
+            "amazon", "amzn", "aliexpress", "alibaba", "shein", "temu", "ebay",
+            "zalando", "asos", "vinted", "wish", "etsy", "miravia", "pccomponentes",
+            "kuantokusta", "zooplus", "notino", "farfetch", "about you", "aboutyou",
+            "privalia", "showroomprive", "veepee", "joom", "banggood", "gearbest",
+            "paypal", "klarna", "loja online", "compra online", "online"
+        )
+    ),
     PAGAMENTOS(
         id = "pagamentos",
         displayName = "Pagamentos",

@@ -17,6 +17,19 @@ data class IncomeSourceEntity(
     val amount: Double
 )
 
+/**
+ * Uma transferência entre contas (ex.: para a conta conjunta ou poupança).
+ * Fica registada para saberes o que movimentaste, mas NÃO conta como gasto.
+ */
+@Entity(tableName = "transfers", indices = [Index("monthKey")])
+data class TransferEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val description: String,
+    val amount: Double,
+    val dateMillis: Long,
+    val monthKey: String
+)
+
 /** Um objetivo de poupança (ex.: "Férias", 1500 €, até agosto). */
 @Entity(tableName = "savings_goals")
 data class SavingsGoalEntity(

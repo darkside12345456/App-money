@@ -31,7 +31,9 @@ data class HomeUiState(
     val billsCount: Int = 0,
     val billsPaid: Int = 0,
     val incomeSources: List<IncomeSourceEntity> = emptyList(),
-    val goals: List<SavingsGoalEntity> = emptyList()
+    val goals: List<SavingsGoalEntity> = emptyList(),
+    /** Transferências entre contas do mês (não contam como gasto). */
+    val transfersTotal: Double = 0.0
 ) {
     /** Taxa de esforço: peso das contas fixas no rendimento. */
     val effortRate: Double? get() = Finance.effortRate(fixedTotal, income)
@@ -82,6 +84,8 @@ class HomeViewModel(private val repo: GestorRepository) : ViewModel() {
     }
     ) { goals, triple -> goals to triple }
 
+    private val transfersTotal = repo.selectedMonth.flatMapLatest { repo.observeTransfersTotal(it) }
+
     private val monthState = repo.selectedMonth.flatMapLatest { monthKey ->
         combine(
             repo.observeIncomeSources(monthKey),
@@ -102,9 +106,12 @@ class HomeViewModel(private val repo: GestorRepository) : ViewModel() {
         }
     }
 
-    val state: StateFlow<HomeUiState> = combine(monthState, extras) { month, (goals, triple) ->
+    val state: StateFlow<HomeUiState> = combine(monthState, extras, transfersTotal) { month, (goals, triple), transfers ->
         val (week, count, paid) = triple
-        month.copy(weekTotals = week, billsCount = count, billsPaid = paid, goals = goals)
+        month.copy(
+            weekTotals = week, billsCount = count, billsPaid = paid,
+            goals = goals, transfersTotal = transfers
+        )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), HomeUiState())
 
     fun setIncomeSources(sources: List<Pair<String, Double>>) {

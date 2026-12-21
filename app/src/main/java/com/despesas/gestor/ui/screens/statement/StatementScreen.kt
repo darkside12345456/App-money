@@ -84,6 +84,7 @@ private val Warn = Color(0xFFE58A00)
 @Composable
 fun StatementScreen(
     onBack: () -> Unit,
+    onOpenTransfers: () -> Unit,
     viewModel: StatementViewModel = viewModel(
         factory = viewModelFactory {
             initializer { val a = app(); StatementViewModel(a.container.repository, a) }
@@ -113,10 +114,10 @@ fun StatementScreen(
         )
     }
 
-    LaunchedEffect(state.addedCount) {
-        state.addedCount?.let {
-            snackbar.showSnackbar("$it gasto(s) adicionado(s) à app")
-            viewModel.consumeAdded()
+    LaunchedEffect(state.message) {
+        state.message?.takeIf { it.isNotBlank() }?.let {
+            snackbar.showSnackbar(it)
+            viewModel.consumeMessage()
         }
     }
 
@@ -153,7 +154,15 @@ fun StatementScreen(
                         Summary(state)
                         Spacer(Modifier.height(18.dp))
                         MissingSection(state, viewModel)
-                        if (result.transfers.isNotEmpty()) TransfersSection(result.transfers, viewModel::markAsPayment)
+                        if (result.transfers.isNotEmpty()) {
+                            TransfersSection(
+                                transfers = result.transfers,
+                                saved = result.savedTransfers,
+                                onPayment = viewModel::markAsPayment,
+                                onSaveAll = viewModel::saveTransfers,
+                                onOpenTransfers = onOpenTransfers
+                            )
+                        }
                         if (result.matched.isNotEmpty()) MatchedSection(result.matched)
                         if (result.onlyInApp.isNotEmpty()) OnlyInAppSection(result.onlyInApp)
                         if (result.incomes.isNotEmpty()) IncomesSection(result.incomes.size, result.incomes.sumOf { it.amount })
@@ -408,13 +417,24 @@ private fun MissingRow(
 }
 
 @Composable
-private fun TransfersSection(transfers: List<MissingMovement>, onPayment: (Int) -> Unit) {
-    SectionHeader("Transferências entre contas (${transfers.size})")
+private fun TransfersSection(
+    transfers: List<MissingMovement>,
+    saved: Set<com.despesas.gestor.data.statement.BankMovement>,
+    onPayment: (Int) -> Unit,
+    onSaveAll: () -> Unit,
+    onOpenTransfers: () -> Unit
+) {
+    SectionHeader(
+        "Transferências entre contas (${transfers.size})",
+        action = "Ver guardadas",
+        onAction = onOpenTransfers
+    )
     AppCard {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(
-                "Não contam como gasto: é dinheiro que passou para outra conta e vai " +
-                    "aparecer no extrato dessa conta. Se alguma foi um pagamento, toca em \"É pagamento\".",
+                "Ficam guardadas para saberes o que movimentaste, mas não contam como gasto: " +
+                    "esse dinheiro vai aparecer no extrato da outra conta. Se alguma foi um " +
+                    "pagamento, toca em \"É pagamento\".",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -425,7 +445,8 @@ private fun TransfersSection(transfers: List<MissingMovement>, onPayment: (Int) 
                     Column(Modifier.weight(1f)) {
                         Text(t.suggestedName, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(
-                            "${Dates.formatDate(t.movement.dateMillis)} · ${Money.format(t.movement.absAmount)}",
+                            "${Dates.formatDate(t.movement.dateMillis)} · ${Money.format(t.movement.absAmount)}" +
+                                if (t.movement in saved) " · ✓ guardada" else "",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -440,6 +461,18 @@ private fun TransfersSection(transfers: List<MissingMovement>, onPayment: (Int) 
             Row {
                 Text("Total transferido (não conta)", style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
                 Text(Money.format(transfers.sumOf { it.movement.absAmount }), style = MaterialTheme.typography.labelLarge)
+            }
+            val unsaved = transfers.count { it.movement !in saved }
+            if (unsaved > 0) {
+                Button(onClick = onSaveAll, modifier = Modifier.fillMaxWidth()) {
+                    Text("Guardar $unsaved transferência(s)")
+                }
+            } else {
+                Text(
+                    "✓ Todas guardadas na app",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = Ok
+                )
             }
         }
     }

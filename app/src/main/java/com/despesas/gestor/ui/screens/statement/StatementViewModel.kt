@@ -34,7 +34,7 @@ data class StatementUiState(
     val fileName: String? = null,
     val result: Reconciliation? = null,
     val choices: List<MissingChoice> = emptyList(),
-    val addedCount: Int? = null
+    val message: String? = null
 ) {
     val selectedCount: Int get() = choices.count { it.selected }
     val selectedTotal: Double
@@ -120,14 +120,17 @@ class StatementViewModel(
         s.copy(choices = s.choices.mapIndexed { i, c -> if (i == index) change(c) else c })
     }
 
-    /** Adiciona à app os gastos em falta selecionados e volta a comparar. */
+    /**
+     * Adiciona à app os gastos em falta selecionados, guarda as transferências
+     * (sem contar como gasto) e volta a comparar.
+     */
     fun addSelected() {
         val s = _state.value
         val result = s.result ?: return
         val additions = result.missing.mapIndexedNotNull { i, m ->
             val choice = s.choices.getOrNull(i) ?: return@mapIndexedNotNull null
             if (!choice.selected) return@mapIndexedNotNull null
-            StatementAddition(
+            m.movement to StatementAddition(
                 name = m.suggestedName,
                 amount = m.movement.absAmount,
                 dateMillis = m.movement.dateMillis,
@@ -135,35 +138,62 @@ class StatementViewModel(
                 bill = choice.bill
             )
         }
-        if (additions.isEmpty()) return
+        val transfersToSave = result.unsavedTransfers
+        if (additions.isEmpty() && transfersToSave.isEmpty()) return
         _state.update { it.copy(loading = true) }
         viewModelScope.launch {
-            val added = repo.addStatementExpenses(additions)
+            val added = repo.addStatementExpenses(additions.map { it.second })
+            // Transferências já guardadas que afinal eram pagamentos: deixam de ser transferências.
+            additions.map { it.first }.filter { it in result.savedTransfers }
+                .forEach { repo.removeStoredTransfer(it) }
+            val saved = repo.saveStatementTransfers(transfersToSave)
+
             // Volta a comparar: o que foi adicionado passa a "já registado".
             val movements = result.matched.map { it.movement } + result.missing.map { it.movement } +
                 result.transfers.map { it.movement } + result.incomes
             val fresh = repo.reconcileStatement(movements)
-            // Mantém como transferência o que o utilizador marcou assim.
+            // Mantém como transferência o que o utilizador marcou assim, e como
+            // pagamento as transferências que mudou mas não adicionou.
             val keptTransfers = result.transfers.map { it.movement }.toSet()
-            // e como pagamento as transferências que o utilizador mudou mas não adicionou.
             val all = fresh.missing + fresh.transfers
             val updated = fresh.copy(
                 missing = all.filter { it.movement !in keptTransfers }
                     .map { if (StatementReconciler.isTransfer(it.movement.description)) StatementReconciler.asPayment(it) else it }
                     .sortedByDescending { it.movement.dateMillis },
                 transfers = all.filter { it.movement in keptTransfers }
-                    .sortedByDescending { it.movement.dateMillis }
+                    .sortedByDescending { it.movement.dateMillis },
+                savedTransfers = keptTransfers
             )
             _state.value = s.copy(
                 loading = false,
                 result = updated,
                 choices = updated.missing.map { MissingChoice(it.selectedByDefault, it.category, it.bill) },
-                addedCount = added
+                message = listOfNotNull(
+                    if (added > 0) "$added gasto(s) adicionado(s)" else null,
+                    if (saved > 0) "$saved transferência(s) guardada(s)" else null
+                ).joinToString(" · ")
             )
         }
     }
 
-    fun consumeAdded() = _state.update { it.copy(addedCount = null) }
+    /** Guarda só as transferências (sem adicionar gastos). */
+    fun saveTransfers() {
+        val s = _state.value
+        val result = s.result ?: return
+        val toSave = result.unsavedTransfers
+        if (toSave.isEmpty()) return
+        viewModelScope.launch {
+            val saved = repo.saveStatementTransfers(toSave)
+            _state.update {
+                it.copy(
+                    result = it.result?.copy(savedTransfers = it.result.savedTransfers + toSave),
+                    message = "$saved transferência(s) guardada(s)"
+                )
+            }
+        }
+    }
+
+    fun consumeMessage() = _state.update { it.copy(message = null) }
 
     fun reset() { _state.value = StatementUiState() }
 }

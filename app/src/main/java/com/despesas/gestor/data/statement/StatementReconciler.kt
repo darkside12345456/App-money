@@ -2,6 +2,7 @@ package com.despesas.gestor.data.statement
 
 import com.despesas.gestor.data.local.entity.FixedExpenseEntity
 import com.despesas.gestor.data.local.entity.ReceiptEntity
+import com.despesas.gestor.data.local.entity.TransferEntity
 import com.despesas.gestor.data.ocr.ReceiptParser
 import com.despesas.gestor.domain.model.BillType
 import com.despesas.gestor.domain.model.ExpenseCategory
@@ -40,8 +41,13 @@ data class Reconciliation(
      * Revolut). Aparecem, mas não contam como gasto — o dinheiro vai ser
      * gasto (e registado) a partir da outra conta.
      */
-    val transfers: List<MissingMovement> = emptyList()
+    val transfers: List<MissingMovement> = emptyList(),
+    /** Transferências do extrato que já estão guardadas na app. */
+    val savedTransfers: Set<BankMovement> = emptySet()
 ) {
+    val unsavedTransfers: List<BankMovement>
+        get() = transfers.map { it.movement }.filter { it !in savedTransfers }
+
     val transfersTotal: Double get() = transfers.sumOf { it.movement.absAmount }
 
     val expenseCount: Int get() = matched.size + missing.size
@@ -64,7 +70,8 @@ object StatementReconciler {
     fun reconcile(
         movements: List<BankMovement>,
         receipts: List<ReceiptEntity>,
-        bills: List<FixedExpenseEntity>
+        bills: List<FixedExpenseEntity>,
+        storedTransfers: List<TransferEntity> = emptyList()
     ): Reconciliation {
         val expenses = movements.filter { it.isExpense }
         val entries = receipts.map {
@@ -116,8 +123,24 @@ object StatementReconciler {
             missing = missing.sortedByDescending { it.movement.dateMillis },
             onlyInApp = onlyInApp.sortedByDescending { it.dateMillis },
             incomes = movements.filter { !it.isExpense }.sortedByDescending { it.dateMillis },
-            transfers = transfers.sortedByDescending { it.movement.dateMillis }
+            transfers = transfers.sortedByDescending { it.movement.dateMillis },
+            savedTransfers = matchStored(transfers.map { it.movement }, storedTransfers)
         )
+    }
+
+    /** Que transferências do extrato já estão guardadas (mesmo valor, até 1 dia de diferença). */
+    fun matchStored(movements: List<BankMovement>, stored: List<TransferEntity>): Set<BankMovement> {
+        val used = HashSet<Long>()
+        val out = HashSet<BankMovement>()
+        for (m in movements) {
+            val hit = stored.firstOrNull {
+                it.id !in used && abs(it.amount - m.absAmount) < 0.005 &&
+                    abs(it.dateMillis - m.dateMillis) <= DAY
+            } ?: continue
+            used += hit.id
+            out += m
+        }
+        return out
     }
 
     private val NOT_A_PURCHASE = listOf("levantamento", "lev ", "lev.", "amortiz", "atm")

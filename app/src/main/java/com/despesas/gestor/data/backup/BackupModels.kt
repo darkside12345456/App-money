@@ -15,7 +15,16 @@ data class BackupData(
     val budgets: List<BudgetDto> = emptyList(),
     val shoppingLists: List<ShoppingListDto> = emptyList(),
     val shoppingItems: List<ShoppingItemDto> = emptyList(),
-    val goals: List<GoalDto> = emptyList()
+    val goals: List<GoalDto> = emptyList(),
+    val transfers: List<TransferDto> = emptyList()
+)
+
+data class TransferDto(
+    val id: Long,
+    val description: String,
+    val amount: Double,
+    val dateMillis: Long,
+    val monthKey: String
 )
 
 /** Uma fonte de rendimento de um mês (cópias antigas só tinham "Ordenado"). */

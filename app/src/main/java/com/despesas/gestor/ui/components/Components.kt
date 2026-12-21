@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LocalHospital
 import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.LocalShipping
 import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.Receipt
 import androidx.compose.material.icons.filled.Restaurant
@@ -57,6 +58,7 @@ fun ExpenseCategory.icon(): ImageVector = when (this) {
     ExpenseCategory.LAZER -> Icons.Filled.SportsEsports
     ExpenseCategory.CONTAS -> Icons.Filled.Receipt
     ExpenseCategory.PAGAMENTOS -> Icons.Filled.Payments
+    ExpenseCategory.COMPRAS_ONLINE -> Icons.Filled.LocalShipping
 }
 
 fun ExpenseCategory.color(): Color = when (this) {
@@ -69,6 +71,7 @@ fun ExpenseCategory.color(): Color = when (this) {
     ExpenseCategory.LAZER -> Color(0xFF2FA3B5)
     ExpenseCategory.CONTAS -> Color(0xFF6E7B87)
     ExpenseCategory.PAGAMENTOS -> Color(0xFF7A5AF8)
+    ExpenseCategory.COMPRAS_ONLINE -> Color(0xFFF2711C)
 }
 
 @Composable

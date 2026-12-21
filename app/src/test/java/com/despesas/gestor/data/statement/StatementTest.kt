@@ -201,4 +201,26 @@ class StatementTest {
         assertTrue(payment.selectedByDefault)
         assertFalse(StatementReconciler.isTransfer("COMPRA CONTINENTE"))
     }
+
+    @Test
+    fun recognisesAlreadySavedTransfersAndOnlineShopping() {
+        val movements = listOf(
+            BankMovement(day(2026, 12, 2), "TRF P/ CONTA CONJUNTA", -300.0),
+            BankMovement(day(2026, 12, 9), "TRF P/ POUPANCA", -100.0)
+        )
+        val stored = listOf(
+            com.despesas.gestor.data.local.entity.TransferEntity(1, "Conta Conjunta", 300.0, day(2026, 12, 3), "2026-12")
+        )
+        val r = StatementReconciler.reconcile(movements, emptyList(), emptyList(), stored)
+        assertEquals(setOf(movements[0]), r.savedTransfers)
+        assertEquals(listOf(movements[1]), r.unsavedTransfers)
+
+        assertEquals(ExpenseCategory.COMPRAS_ONLINE, com.despesas.gestor.data.ocr.ReceiptParser.categorize("COMPRA AMAZON.ES MKTP"))
+        assertEquals(ExpenseCategory.COMPRAS_ONLINE, com.despesas.gestor.data.ocr.ReceiptParser.categorize("SHEIN.COM"))
+
+        val data = BackupData(
+            transfers = listOf(com.despesas.gestor.data.backup.TransferDto(1, "Conta Conjunta", 300.0, day(2026, 12, 3), "2026-12"))
+        )
+        assertEquals(data.transfers, BackupCodec.decode(BackupCodec.encode(data)).transfers)
+    }
 }

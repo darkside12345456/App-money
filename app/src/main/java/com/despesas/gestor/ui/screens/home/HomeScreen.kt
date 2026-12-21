@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.outlined.AccountBalance
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Savings
+import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.CalendarViewWeek
 import androidx.compose.material.icons.outlined.Category
@@ -85,6 +86,7 @@ fun HomeScreen(
     onOpenBills: () -> Unit,
     onOpenGoals: () -> Unit,
     onOpenStatement: () -> Unit,
+    onOpenTransfers: () -> Unit,
     viewModel: HomeViewModel = viewModel(
         factory = repositoryViewModelFactory { HomeViewModel(it) }
     )
@@ -101,6 +103,7 @@ fun HomeScreen(
         onOpenBills = onOpenBills,
         onOpenGoals = onOpenGoals,
         onOpenStatement = onOpenStatement,
+        onOpenTransfers = onOpenTransfers,
         onPreviousMonth = viewModel::previousMonth,
         onNextMonth = viewModel::nextMonth,
         onCurrentMonth = viewModel::currentMonth,
@@ -121,6 +124,7 @@ fun HomeContent(
     onOpenBills: () -> Unit,
     onOpenGoals: () -> Unit,
     onOpenStatement: () -> Unit,
+    onOpenTransfers: () -> Unit,
     onPreviousMonth: () -> Unit,
     onNextMonth: () -> Unit,
     onCurrentMonth: () -> Unit,
@@ -181,6 +185,8 @@ fun HomeContent(
                     GoalsCard(state, onOpenGoals)
                     Spacer(Modifier.height(14.dp))
                     StatementCard(onOpenStatement)
+                    Spacer(Modifier.height(14.dp))
+                    TransfersCard(state, onOpenTransfers)
                     Spacer(Modifier.height(14.dp))
                 }
             )
@@ -419,6 +425,30 @@ private fun StatementCard(onOpen: () -> Unit) {
                 Text("Verificar extrato", style = MaterialTheme.typography.titleMedium)
                 Text(
                     "Importa o extrato do banco e vê o que falta registar",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Icon(
+                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
+private fun TransfersCard(state: HomeUiState, onOpen: () -> Unit) {
+    AppCard(Modifier.clip(RoundedCornerShape(22.dp)).clickable { onOpen() }) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconBadge(Icons.Outlined.SwapHoriz, MaterialTheme.colorScheme.secondary)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Transferências entre contas", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    if (state.transfersTotal > 0) "${Money.format(state.transfersTotal)} movimentados · não contam como gasto"
+                    else "Guardadas à parte, sem contar como gasto",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
