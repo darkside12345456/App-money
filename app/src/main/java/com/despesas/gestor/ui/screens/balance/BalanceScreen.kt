@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.despesas.gestor.data.local.dao.CategoryTotal
 import com.despesas.gestor.data.repository.GestorRepository
 import com.despesas.gestor.util.Dates
+import com.despesas.gestor.util.Finance
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -22,8 +23,22 @@ data class BalanceUiState(
     val remaining: Double = 0.0,
     val categoryTotals: List<CategoryTotal> = emptyList(),
     val monthlyTotals: List<MonthSpend> = emptyList(),
-    val previousSpent: Double? = null
+    val previousSpent: Double? = null,
+    val receiptsTotal: Double = 0.0,
+    val fixedTotal: Double = 0.0,
+    /** Poupança média mensal dos meses anteriores (rendimento − gastos). */
+    val averageSavings: Double? = null
 ) {
+    val effortRate: Double? get() = Finance.effortRate(fixedTotal, income)
+
+    /** Previsão do total gasto no fim do mês (só para o mês corrente). */
+    val projectedSpent: Double?
+        get() {
+            if (!isCurrentMonth || receiptsTotal <= 0) return null
+            val today = java.time.LocalDate.now(Dates.zone)
+            return Finance.projectedMonthSpend(receiptsTotal, fixedTotal, today.dayOfMonth, today.lengthOfMonth())
+        }
+
     val vsPrevious: Double? get() = previousSpent?.let { spent - it }
     val monthLabel: String get() = Dates.monthLabel(monthKey)
     val isCurrentMonth: Boolean get() = monthKey == Dates.currentMonthKey()
@@ -56,11 +71,19 @@ class BalanceViewModel(private val repo: GestorRepository) : ViewModel() {
             }
             val prevKey = current.minusMonths(1).toString()
 
+            // Poupança média dos 6 meses anteriores (com o rendimento atual).
+            val pastMonths = (6 downTo 1).map { back ->
+                income to (merged[current.minusMonths(back.toLong()).toString()] ?: 0.0)
+            }
+
             BalanceUiState(
                 monthKey = monthKey,
-                income = income?.amount ?: 0.0,
+                income = income,
                 spent = receiptsTotal + fixedTotal,
-                remaining = (income?.amount ?: 0.0) - (receiptsTotal + fixedTotal),
+                remaining = income - (receiptsTotal + fixedTotal),
+                receiptsTotal = receiptsTotal,
+                fixedTotal = fixedTotal,
+                averageSavings = Finance.averageMonthlySavings(pastMonths),
                 categoryTotals = categories,
                 monthlyTotals = series,
                 previousSpent = merged[prevKey]

@@ -16,6 +16,11 @@ object Money {
 
     /** Formata um valor em euros, ex.: 12.5 -> "12,50 €". */
     fun format(value: Double): String = currency.format(value)
+
+    /** Valor para editar num campo de texto: 1500.0 -> "1500", 12.5 -> "12,50". */
+    fun plain(value: Double): String =
+        if (value % 1.0 == 0.0) value.toLong().toString()
+        else String.format(Locale.US, "%.2f", value).replace('.', ',')
 }
 
 object Dates {

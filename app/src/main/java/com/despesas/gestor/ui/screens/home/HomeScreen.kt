@@ -1,5 +1,6 @@
 package com.despesas.gestor.ui.screens.home
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -16,7 +17,11 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.outlined.AccountBalance
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Savings
 import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.CalendarViewWeek
 import androidx.compose.material.icons.outlined.Category
@@ -32,6 +37,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -63,6 +69,8 @@ import com.despesas.gestor.ui.components.WeekBars
 import com.despesas.gestor.ui.components.color
 import com.despesas.gestor.ui.components.pagePadding
 import com.despesas.gestor.ui.repositoryViewModelFactory
+import com.despesas.gestor.ui.screens.goals.progress
+import com.despesas.gestor.util.EffortLevel
 import com.despesas.gestor.util.Money
 import com.despesas.gestor.util.WEEKDAY_SHORT
 
@@ -75,6 +83,8 @@ fun HomeScreen(
     onOpenCategories: () -> Unit,
     onOpenWeek: () -> Unit,
     onOpenBills: () -> Unit,
+    onOpenGoals: () -> Unit,
+    onOpenStatement: () -> Unit,
     viewModel: HomeViewModel = viewModel(
         factory = repositoryViewModelFactory { HomeViewModel(it) }
     )
@@ -89,10 +99,12 @@ fun HomeScreen(
         onOpenCategories = onOpenCategories,
         onOpenWeek = onOpenWeek,
         onOpenBills = onOpenBills,
+        onOpenGoals = onOpenGoals,
+        onOpenStatement = onOpenStatement,
         onPreviousMonth = viewModel::previousMonth,
         onNextMonth = viewModel::nextMonth,
         onCurrentMonth = viewModel::currentMonth,
-        onSetIncome = viewModel::setIncome
+        onSetIncomeSources = viewModel::setIncomeSources
     )
 }
 
@@ -107,10 +119,12 @@ fun HomeContent(
     onOpenCategories: () -> Unit,
     onOpenWeek: () -> Unit,
     onOpenBills: () -> Unit,
+    onOpenGoals: () -> Unit,
+    onOpenStatement: () -> Unit,
     onPreviousMonth: () -> Unit,
     onNextMonth: () -> Unit,
     onCurrentMonth: () -> Unit,
-    onSetIncome: (Double) -> Unit
+    onSetIncomeSources: (List<Pair<String, Double>>) -> Unit
 ) {
     var editingIncome by remember { mutableStateOf(false) }
 
@@ -164,6 +178,10 @@ fun HomeContent(
                     Spacer(Modifier.height(14.dp))
                     BillsCard(state, onOpenBills)
                     Spacer(Modifier.height(14.dp))
+                    GoalsCard(state, onOpenGoals)
+                    Spacer(Modifier.height(14.dp))
+                    StatementCard(onOpenStatement)
+                    Spacer(Modifier.height(14.dp))
                 }
             )
 
@@ -192,11 +210,11 @@ fun HomeContent(
     }
 
     if (editingIncome) {
-        IncomeDialog(
-            current = state.income,
+        IncomeSourcesDialog(
+            current = state.incomeSources.map { it.name to it.amount },
             onDismiss = { editingIncome = false },
             onConfirm = {
-                onSetIncome(it)
+                onSetIncomeSources(it)
                 editingIncome = false
             }
         )
@@ -207,7 +225,7 @@ fun HomeContent(
 private fun BalanceHero(state: HomeUiState, onEditIncome: () -> Unit) {
     HeroCard {
         Text(
-            "Sobra do ordenado",
+            "Sobra do rendimento",
             style = MaterialTheme.typography.labelMedium,
             color = Color.White.copy(alpha = 0.8f)
         )
@@ -232,11 +250,14 @@ private fun BalanceHero(state: HomeUiState, onEditIncome: () -> Unit) {
                     .clickable { onEditIncome() },
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                HeroStat("Ordenado", Money.format(state.income))
+                HeroStat(
+                    if (state.incomeSources.size > 1) "Rendimento · ${state.incomeSources.size}" else "Rendimento",
+                    Money.format(state.income)
+                )
                 Spacer(Modifier.width(6.dp))
                 Icon(
                     Icons.Filled.Edit,
-                    contentDescription = "Editar ordenado",
+                    contentDescription = "Editar rendimento",
                     tint = Color.White.copy(alpha = 0.8f),
                     modifier = Modifier.size(14.dp)
                 )
@@ -251,9 +272,18 @@ private fun BalanceHero(state: HomeUiState, onEditIncome: () -> Unit) {
         if (!state.hasIncome) {
             Spacer(Modifier.height(12.dp))
             Text(
-                "Toca em \"Ordenado\" para definires o teu rendimento mensal.",
+                "Toca em \"Rendimento\" para definires o que entra por mês (podes juntar vários).",
                 style = MaterialTheme.typography.labelMedium,
                 color = Color.White.copy(alpha = 0.85f)
+            )
+        }
+        state.projectedRemaining?.let { projected ->
+            Spacer(Modifier.height(12.dp))
+            Text(
+                if (projected >= 0) "📈 A este ritmo, no fim do mês sobram ~${Money.format(projected)}"
+                else "📉 A este ritmo, no fim do mês faltam ~${Money.format(-projected)}",
+                style = MaterialTheme.typography.labelMedium,
+                color = Color.White.copy(alpha = 0.9f)
             )
         }
     }
@@ -301,6 +331,94 @@ private fun BillsCard(state: HomeUiState, onOpen: () -> Unit) {
                 Text(
                     if (state.billsCount == 0) "Regista luz, água, renda, internet…"
                     else "${state.billsPaid} de ${state.billsCount} pagas · ${Money.format(state.fixedTotal)}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                val rate = state.effortRate
+                val level = state.effortLevel
+                if (rate != null && level != null && state.fixedTotal > 0) {
+                    Spacer(Modifier.height(4.dp))
+                    EffortPill(rate, level)
+                }
+            }
+            Icon(
+                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+/** Etiqueta colorida com a taxa de esforço (contas fixas / rendimento). */
+@Composable
+fun EffortPill(rate: Double, level: EffortLevel) {
+    val color = when (level) {
+        EffortLevel.HEALTHY -> Color(0xFF16A37F)
+        EffortLevel.ATTENTION -> Color(0xFFE58A00)
+        EffortLevel.HIGH -> MaterialTheme.colorScheme.error
+    }
+    Text(
+        "Taxa de esforço ${(rate * 100).toInt()}% · ${level.label}",
+        style = MaterialTheme.typography.labelMedium,
+        fontWeight = FontWeight.SemiBold,
+        color = color,
+        modifier = Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(color.copy(alpha = 0.12f))
+            .padding(horizontal = 8.dp, vertical = 3.dp)
+    )
+}
+
+@Composable
+private fun GoalsCard(state: HomeUiState, onOpen: () -> Unit) {
+    AppCard(Modifier.clip(RoundedCornerShape(22.dp)).clickable { onOpen() }) {
+        Column {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconBadge(Icons.Outlined.Savings, MaterialTheme.colorScheme.tertiary)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Objetivos de poupança", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        if (state.goals.isEmpty()) "Cria um objetivo: férias, carro, emergência…"
+                        else "${Money.format(state.goals.sumOf { it.saved })} poupados",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Icon(
+                    Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            state.goals.take(2).forEach { goal ->
+                Spacer(Modifier.height(12.dp))
+                Row {
+                    Text(goal.name, style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
+                    Text(
+                        "${Money.format(goal.saved)} / ${Money.format(goal.target)}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+                ThinProgressBar(fraction = goal.progress, color = MaterialTheme.colorScheme.tertiary)
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatementCard(onOpen: () -> Unit) {
+    AppCard(Modifier.clip(RoundedCornerShape(22.dp)).clickable { onOpen() }) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconBadge(Icons.Outlined.AccountBalance, MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Verificar extrato", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Importa o extrato do banco e vê o que falta registar",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -367,39 +485,76 @@ private fun CategoryBreakdown(state: HomeUiState, onOpenCategory: (String) -> Un
     }
 }
 
+/** Editor das fontes de rendimento do mês (ordenados, subsídios, extras…). */
 @Composable
-fun IncomeDialog(
-    current: Double,
+fun IncomeSourcesDialog(
+    current: List<Pair<String, Double>>,
     onDismiss: () -> Unit,
-    onConfirm: (Double) -> Unit
+    onConfirm: (List<Pair<String, Double>>) -> Unit
 ) {
-    var text by remember {
-        mutableStateOf(if (current > 0) current.toString().replace('.', ',') else "")
+    val rows = remember {
+        mutableStateListOf<Pair<String, String>>().apply {
+            if (current.isEmpty()) add("Ordenado" to "")
+            else current.forEach { (n, a) -> add(n to Money.plain(a)) }
+        }
     }
+    val total = rows.sumOf { it.second.replace(',', '.').toDoubleOrNull() ?: 0.0 }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Rendimento mensal") },
+        title = { Text("Rendimento do mês") },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(
-                    "Introduz o teu ordenado. É usado como base do orçamento do mês.",
+                    "Junta tudo o que entra por mês: o teu ordenado, o da tua mulher, subsídios, extras…",
                     style = MaterialTheme.typography.bodyMedium
                 )
                 Spacer(Modifier.height(12.dp))
-                OutlinedTextField(
-                    value = text,
-                    onValueChange = { text = it.filter { c -> c.isDigit() || c == ',' || c == '.' } },
-                    label = { Text("Valor (€)") },
-                    singleLine = true,
-                    textStyle = MaterialTheme.typography.headlineSmall,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+                rows.forEachIndexed { i, (name, amount) ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(
+                            value = name,
+                            onValueChange = { rows[i] = it to amount },
+                            label = { Text("Nome") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1.2f)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        OutlinedTextField(
+                            value = amount,
+                            onValueChange = { v ->
+                                rows[i] = name to v.filter { c -> c.isDigit() || c == ',' || c == '.' }
+                            },
+                            label = { Text("€") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            modifier = Modifier.weight(1f)
+                        )
+                        IconButton(onClick = { rows.removeAt(i) }, enabled = rows.size > 1) {
+                            Icon(Icons.Outlined.Delete, contentDescription = "Remover")
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                }
+                TextButton(onClick = { rows.add("" to "") }) {
+                    Icon(Icons.Filled.Add, contentDescription = null)
+                    Spacer(Modifier.width(4.dp))
+                    Text("Adicionar rendimento")
+                }
+                Text(
+                    "Total: ${Money.format(total)}",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Text(
+                    "Repete-se nos meses seguintes até o alterares.",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         },
         confirmButton = {
             TextButton(onClick = {
-                val value = text.replace(',', '.').toDoubleOrNull() ?: 0.0
-                onConfirm(value)
+                onConfirm(rows.map { (n, a) -> n.trim() to (a.replace(',', '.').toDoubleOrNull() ?: 0.0) })
             }) { Text("Guardar") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } }

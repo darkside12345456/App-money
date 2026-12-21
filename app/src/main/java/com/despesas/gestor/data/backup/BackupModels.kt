@@ -14,10 +14,26 @@ data class BackupData(
     val fixed: List<FixedDto> = emptyList(),
     val budgets: List<BudgetDto> = emptyList(),
     val shoppingLists: List<ShoppingListDto> = emptyList(),
-    val shoppingItems: List<ShoppingItemDto> = emptyList()
+    val shoppingItems: List<ShoppingItemDto> = emptyList(),
+    val goals: List<GoalDto> = emptyList()
 )
 
-data class IncomeDto(val monthKey: String, val amount: Double)
+/** Uma fonte de rendimento de um mês (cópias antigas só tinham "Ordenado"). */
+data class IncomeDto(
+    val monthKey: String,
+    val amount: Double,
+    val name: String = "Ordenado",
+    val id: Long = 0
+)
+
+data class GoalDto(
+    val id: Long,
+    val name: String,
+    val target: Double,
+    val saved: Double,
+    val deadlineMillis: Long?,
+    val createdAtMillis: Long
+)
 
 data class ReceiptDto(
     val id: Long,

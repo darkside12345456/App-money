@@ -3,6 +3,10 @@ package com.despesas.gestor.ui.screens.home
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.despesas.gestor.data.local.dao.CategoryTotal
+import com.despesas.gestor.data.local.entity.IncomeSourceEntity
+import com.despesas.gestor.data.local.entity.SavingsGoalEntity
+import com.despesas.gestor.util.EffortLevel
+import com.despesas.gestor.util.Finance
 import com.despesas.gestor.data.repository.GestorRepository
 import com.despesas.gestor.util.Dates
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -25,8 +29,25 @@ data class HomeUiState(
     val budgets: Map<String, Double> = emptyMap(),
     val weekTotals: List<Double> = List(7) { 0.0 },
     val billsCount: Int = 0,
-    val billsPaid: Int = 0
+    val billsPaid: Int = 0,
+    val incomeSources: List<IncomeSourceEntity> = emptyList(),
+    val goals: List<SavingsGoalEntity> = emptyList()
 ) {
+    /** Taxa de esforço: peso das contas fixas no rendimento. */
+    val effortRate: Double? get() = Finance.effortRate(fixedTotal, income)
+    val effortLevel: EffortLevel? get() = effortRate?.let { Finance.effortLevel(it) }
+
+    /** Quanto deve sobrar no fim do mês, ao ritmo de gastos atual (só no mês corrente). */
+    val projectedRemaining: Double?
+        get() {
+            if (!isCurrentMonth || !hasIncome || receiptsTotal <= 0) return null
+            val today = LocalDate.now(Dates.zone)
+            if (today.dayOfMonth < 3) return null
+            return income - Finance.projectedMonthSpend(
+                receiptsTotal, fixedTotal, today.dayOfMonth, today.lengthOfMonth()
+            )
+        }
+
     val weekTotal: Double get() = weekTotals.sum()
     val todayIndex: Int get() = LocalDate.now(Dates.zone).dayOfWeek.value - 1
     val spent: Double get() = receiptsTotal + fixedTotal
@@ -45,6 +66,8 @@ class HomeViewModel(private val repo: GestorRepository) : ViewModel() {
 
     /** Gastos desta semana e contas do mês, para os cartões-resumo. */
     private val extras = combine(
+        repo.observeGoals(),
+        combine(
         repo.observeReceiptsBetween(
             Dates.startOfDayMillis(thisWeek.start),
             Dates.startOfDayMillis(thisWeek.end.plusDays(1))
@@ -57,10 +80,11 @@ class HomeViewModel(private val repo: GestorRepository) : ViewModel() {
             bills.count { it.paid }
         )
     }
+    ) { goals, triple -> goals to triple }
 
     private val monthState = repo.selectedMonth.flatMapLatest { monthKey ->
         combine(
-            repo.observeEffectiveIncome(monthKey),
+            repo.observeIncomeSources(monthKey),
             repo.observeReceiptsTotal(monthKey),
             repo.observeFixedTotal(monthKey),
             repo.observeCategoryTotals(monthKey),
@@ -68,7 +92,8 @@ class HomeViewModel(private val repo: GestorRepository) : ViewModel() {
         ) { income, receipts, fixed, categories, budgets ->
             HomeUiState(
                 monthKey = monthKey,
-                income = income?.amount ?: 0.0,
+                income = income.sumOf { it.amount },
+                incomeSources = income,
                 receiptsTotal = receipts,
                 fixedTotal = fixed,
                 categoryTotals = categories,
@@ -77,12 +102,13 @@ class HomeViewModel(private val repo: GestorRepository) : ViewModel() {
         }
     }
 
-    val state: StateFlow<HomeUiState> = combine(monthState, extras) { month, (week, count, paid) ->
-        month.copy(weekTotals = week, billsCount = count, billsPaid = paid)
+    val state: StateFlow<HomeUiState> = combine(monthState, extras) { month, (goals, triple) ->
+        val (week, count, paid) = triple
+        month.copy(weekTotals = week, billsCount = count, billsPaid = paid, goals = goals)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), HomeUiState())
 
-    fun setIncome(amount: Double) {
-        viewModelScope.launch { repo.setIncome(repo.selectedMonth.value, amount) }
+    fun setIncomeSources(sources: List<Pair<String, Double>>) {
+        viewModelScope.launch { repo.setIncomeSources(repo.selectedMonth.value, sources) }
     }
 
     fun previousMonth() = repo.shiftMonth(-1)

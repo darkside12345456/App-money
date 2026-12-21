@@ -10,7 +10,7 @@ import org.json.JSONObject
  */
 object BackupCodec {
 
-    const val CURRENT_VERSION = 1
+    const val CURRENT_VERSION = 2
 
     fun encode(data: BackupData): String {
         val root = JSONObject()
@@ -18,7 +18,15 @@ object BackupCodec {
         root.put("exportedAt", data.exportedAt)
 
         root.put("income", JSONArray().apply {
-            data.income.forEach { put(JSONObject().put("monthKey", it.monthKey).put("amount", it.amount)) }
+            data.income.forEach {
+                put(
+                    JSONObject()
+                        .put("id", it.id)
+                        .put("monthKey", it.monthKey)
+                        .put("name", it.name)
+                        .put("amount", it.amount)
+                )
+            }
         })
 
         root.put("receipts", JSONArray().apply {
@@ -93,6 +101,20 @@ object BackupCodec {
             }
         })
 
+        root.put("goals", JSONArray().apply {
+            data.goals.forEach {
+                put(
+                    JSONObject()
+                        .put("id", it.id)
+                        .put("name", it.name)
+                        .put("target", it.target)
+                        .put("saved", it.saved)
+                        .putOpt("deadlineMillis", it.deadlineMillis)
+                        .put("createdAtMillis", it.createdAtMillis)
+                )
+            }
+        })
+
         return root.toString(2)
     }
 
@@ -102,7 +124,12 @@ object BackupCodec {
             version = root.optInt("version", 1),
             exportedAt = root.optLong("exportedAt", 0L),
             income = root.optJSONArray("income").map {
-                IncomeDto(it.getString("monthKey"), it.getDouble("amount"))
+                IncomeDto(
+                    monthKey = it.getString("monthKey"),
+                    amount = it.getDouble("amount"),
+                    name = it.optStringOrNull("name") ?: "Ordenado",
+                    id = it.optLong("id", 0L)
+                )
             },
             receipts = root.optJSONArray("receipts").map {
                 ReceiptDto(
@@ -149,6 +176,17 @@ object BackupCodec {
                     listId = it.getLong("listId"),
                     name = it.getString("name"),
                     checked = it.optBoolean("checked", false)
+                )
+            },
+            goals = root.optJSONArray("goals").map {
+                GoalDto(
+                    id = it.getLong("id"),
+                    name = it.getString("name"),
+                    target = it.getDouble("target"),
+                    saved = it.optDouble("saved", 0.0),
+                    deadlineMillis = if (it.has("deadlineMillis") && !it.isNull("deadlineMillis"))
+                        it.getLong("deadlineMillis") else null,
+                    createdAtMillis = it.optLong("createdAtMillis", 0L)
                 )
             }
         )

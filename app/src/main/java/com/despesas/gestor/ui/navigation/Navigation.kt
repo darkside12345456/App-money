@@ -20,6 +20,8 @@ object Routes {
     const val SETTINGS = "settings"
     const val SHOPPING = "shopping"
     const val WEEKLY = "weekly"
+    const val GOALS = "goals"
+    const val STATEMENT = "statement"
     const val SHOPPING_DETAIL = "shopping/{listId}"
 
     fun categoryDetail(categoryId: String) = "category/$categoryId"

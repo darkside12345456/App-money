@@ -11,7 +11,8 @@ import androidx.room.Transaction
 import androidx.room.Update
 import com.despesas.gestor.data.local.entity.BudgetEntity
 import com.despesas.gestor.data.local.entity.FixedExpenseEntity
-import com.despesas.gestor.data.local.entity.IncomeEntity
+import com.despesas.gestor.data.local.entity.IncomeSourceEntity
+import com.despesas.gestor.data.local.entity.SavingsGoalEntity
 import com.despesas.gestor.data.local.entity.ReceiptEntity
 import com.despesas.gestor.data.local.entity.ReceiptItemEntity
 import com.despesas.gestor.data.local.entity.ShoppingItemEntity
@@ -49,25 +50,67 @@ data class ReceiptWithItems(
 
 @Dao
 interface IncomeDao {
-    @Query("SELECT * FROM income WHERE monthKey = :monthKey")
-    fun observe(monthKey: String): Flow<IncomeEntity?>
+    /**
+     * As fontes de rendimento do mês, ou as do mês mais recente antes dele que
+     * tenha fontes (carry-over: o ordenado repete-se até ser alterado).
+     */
+    @Query(
+        """
+        SELECT * FROM income_sources
+        WHERE monthKey = (SELECT MAX(monthKey) FROM income_sources WHERE monthKey <= :monthKey)
+        ORDER BY id
+        """
+    )
+    fun observeEffective(monthKey: String): Flow<List<IncomeSourceEntity>>
 
-    @Query("SELECT * FROM income WHERE monthKey = :monthKey")
-    suspend fun get(monthKey: String): IncomeEntity?
+    @Query(
+        """
+        SELECT COALESCE(SUM(amount), 0) FROM income_sources
+        WHERE monthKey = (SELECT MAX(monthKey) FROM income_sources WHERE monthKey <= :monthKey)
+        """
+    )
+    suspend fun effectiveTotal(monthKey: String): Double
 
-    /** O rendimento definido para o mês, ou o mais recente antes dele (carry-over). */
-    @Query("SELECT * FROM income WHERE monthKey <= :monthKey ORDER BY monthKey DESC LIMIT 1")
-    fun observeEffective(monthKey: String): Flow<IncomeEntity?>
+    @Query("DELETE FROM income_sources WHERE monthKey = :monthKey")
+    suspend fun deleteMonth(monthKey: String)
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsert(income: IncomeEntity)
+    @Insert
+    suspend fun insert(items: List<IncomeSourceEntity>)
+
+    /** Substitui todas as fontes de rendimento de um mês. */
+    @Transaction
+    suspend fun replaceMonth(monthKey: String, items: List<IncomeSourceEntity>) {
+        deleteMonth(monthKey)
+        insert(items.map { it.copy(id = 0, monthKey = monthKey) })
+    }
 
     // Backup
-    @Query("SELECT * FROM income")
-    suspend fun getAll(): List<IncomeEntity>
+    @Query("SELECT * FROM income_sources")
+    suspend fun getAll(): List<IncomeSourceEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insertAll(items: List<IncomeEntity>)
+    suspend fun insertAll(items: List<IncomeSourceEntity>)
+}
+
+@Dao
+interface GoalDao {
+    @Query("SELECT * FROM savings_goals ORDER BY createdAtMillis")
+    fun observeAll(): Flow<List<SavingsGoalEntity>>
+
+    @Insert
+    suspend fun insert(goal: SavingsGoalEntity): Long
+
+    @Update
+    suspend fun update(goal: SavingsGoalEntity)
+
+    @Delete
+    suspend fun delete(goal: SavingsGoalEntity)
+
+    @Query("SELECT * FROM savings_goals")
+    suspend fun getAll(): List<SavingsGoalEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(items: List<SavingsGoalEntity>)
 }
 
 @Dao
@@ -156,6 +199,15 @@ interface ReceiptDao {
     )
     fun observeReceiptsBetween(startMillis: Long, endMillis: Long): Flow<List<ReceiptEntity>>
 
+    @Query("SELECT COALESCE(SUM(total), 0) FROM receipts WHERE monthKey = :monthKey AND categoryId = :categoryId")
+    suspend fun categoryTotal(monthKey: String, categoryId: String): Double
+
+    @Query("SELECT COALESCE(SUM(total), 0) FROM receipts WHERE monthKey = :monthKey")
+    suspend fun monthTotal(monthKey: String): Double
+
+    @Query("SELECT * FROM receipts WHERE dateMillis >= :startMillis AND dateMillis < :endMillis")
+    suspend fun getBetween(startMillis: Long, endMillis: Long): List<ReceiptEntity>
+
     // Backup
     @Query("SELECT * FROM receipts")
     suspend fun getAllReceipts(): List<ReceiptEntity>
@@ -198,6 +250,12 @@ interface FixedExpenseDao {
     )
     fun observeRecentMonthTotals(limit: Int): Flow<List<MonthTotal>>
 
+    @Query("SELECT COALESCE(SUM(amount), 0) FROM fixed_expenses WHERE monthKey = :monthKey")
+    suspend fun monthTotal(monthKey: String): Double
+
+    @Query("SELECT * FROM fixed_expenses WHERE dateMillis >= :startMillis AND dateMillis < :endMillis")
+    suspend fun getBetween(startMillis: Long, endMillis: Long): List<FixedExpenseEntity>
+
     @Query("SELECT COUNT(*) FROM fixed_expenses WHERE monthKey = :monthKey")
     suspend fun countForMonth(monthKey: String): Int
 
@@ -229,6 +287,9 @@ interface BudgetDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(budget: BudgetEntity)
+
+    @Query("SELECT * FROM budgets WHERE categoryId = :categoryId")
+    suspend fun get(categoryId: String): BudgetEntity?
 
     @Query("DELETE FROM budgets WHERE categoryId = :categoryId")
     suspend fun delete(categoryId: String)

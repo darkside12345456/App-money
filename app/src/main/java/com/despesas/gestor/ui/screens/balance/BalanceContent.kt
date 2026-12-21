@@ -89,7 +89,7 @@ fun BalanceScreen(
             // Resumo do mês
             AppCard {
                 Column {
-                    SummaryRow("Ordenado", Money.format(state.income))
+                    SummaryRow("Rendimento", Money.format(state.income))
                     Spacer(Modifier.height(8.dp))
                     SummaryRow("Total gasto", Money.format(state.spent))
                     Spacer(Modifier.height(8.dp))
@@ -120,6 +120,8 @@ fun BalanceScreen(
                     }
                 }
             }
+
+            ForecastCard(state)
 
             Spacer(Modifier.height(16.dp))
             Text("Comparação entre meses", style = MaterialTheme.typography.titleMedium)
@@ -192,5 +194,59 @@ private fun SummaryRow(label: String, value: String, highlight: Boolean = false)
             color = if (highlight) MaterialTheme.colorScheme.primary
             else MaterialTheme.colorScheme.onSurface
         )
+    }
+}
+
+/** Previsões: fim do mês, poupança a 6/12 meses e taxa de esforço. */
+@Composable
+private fun ForecastCard(state: BalanceUiState) {
+    val projected = state.projectedSpent
+    val avg = state.averageSavings
+    val rate = state.effortRate
+    if (projected == null && avg == null && (rate == null || state.fixedTotal <= 0)) return
+    Spacer(Modifier.height(16.dp))
+    Text("Previsões", style = MaterialTheme.typography.titleMedium)
+    Spacer(Modifier.height(8.dp))
+    AppCard {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (projected != null) {
+                Column {
+                    SummaryRow("Gasto previsto no fim do mês", Money.format(projected))
+                    if (state.income > 0) {
+                        val left = state.income - projected
+                        Text(
+                            if (left >= 0) "Deve sobrar ~${Money.format(left)} ao ritmo atual."
+                            else "Ao ritmo atual vais gastar mais ${Money.format(-left)} do que recebes.",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (left >= 0) MaterialTheme.colorScheme.onSurfaceVariant
+                            else MaterialTheme.colorScheme.error
+                        )
+                    }
+                }
+            }
+            if (avg != null) {
+                Column {
+                    SummaryRow("Poupança média por mês", Money.format(avg))
+                    Text(
+                        if (avg > 0) "Se continuares assim: ${Money.format(avg * 6)} em 6 meses · ${Money.format(avg * 12)} num ano."
+                        else "Nos últimos meses gastaste mais do que recebeste.",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            if (rate != null && state.fixedTotal > 0) {
+                val level = com.despesas.gestor.util.Finance.effortLevel(rate)
+                Column {
+                    com.despesas.gestor.ui.screens.home.EffortPill(rate, level)
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "${level.advice} (contas fixas ÷ rendimento; até 35% é o recomendado)",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
     }
 }

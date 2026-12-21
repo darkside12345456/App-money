@@ -8,6 +8,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalConfiguration
 import com.despesas.gestor.ui.navigation.AppSideRail
+import com.despesas.gestor.ui.screens.goals.GoalsScreen
+import com.despesas.gestor.ui.screens.statement.StatementScreen
 import com.despesas.gestor.ui.screens.weekly.WeeklyScreen
 import com.despesas.gestor.ui.theme.LocalWideLayout
 import androidx.compose.material3.Scaffold
@@ -38,6 +40,7 @@ import com.despesas.gestor.ui.screens.shopping.ShoppingScreen
 @Composable
 fun AppRoot() {
     val navController = rememberNavController()
+    AskNotificationPermissionOnce()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
 
@@ -105,8 +108,18 @@ private fun NavGraphBuilder.appGraph(
             onOpenSettings = { navController.navigate(Routes.SETTINGS) },
             onOpenCategories = { navController.navigate(Routes.CATEGORIES) },
             onOpenWeek = { navigateTab(Routes.WEEKLY) },
-            onOpenBills = { navigateTab(Routes.FIXED) }
+            onOpenBills = { navigateTab(Routes.FIXED) },
+            onOpenGoals = { navController.navigate(Routes.GOALS) },
+            onOpenStatement = { navController.navigate(Routes.STATEMENT) }
         )
+    }
+
+    composable(Routes.GOALS) {
+        GoalsScreen(onBack = { navController.popBackStack() })
+    }
+
+    composable(Routes.STATEMENT) {
+        StatementScreen(onBack = { navController.popBackStack() })
     }
 
     composable(Routes.WEEKLY) {
@@ -188,5 +201,28 @@ private fun NavGraphBuilder.appGraph(
             listId = listId,
             onBack = { navController.popBackStack() }
         )
+    }
+}
+
+/**
+ * Pede uma única vez a permissão de notificações (Android 13+), usada pelos
+ * alertas de orçamento e lembretes de contas.
+ */
+@Composable
+private fun AskNotificationPermissionOnce() {
+    if (android.os.Build.VERSION.SDK_INT < 33) return
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val launcher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+    ) { }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        val prefs = context.getSharedPreferences("budget_alerts", android.content.Context.MODE_PRIVATE)
+        val granted = androidx.core.content.ContextCompat.checkSelfPermission(
+            context, android.Manifest.permission.POST_NOTIFICATIONS
+        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (!granted && !prefs.getBoolean("asked_permission", false)) {
+            prefs.edit().putBoolean("asked_permission", true).apply()
+            launcher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        }
     }
 }

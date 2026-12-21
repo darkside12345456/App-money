@@ -6,13 +6,26 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 
 /**
- * Rendimento mensal (ordenado) introduzido pelo utilizador.
- * Guardado por mês para permitir histórico e comparações.
+ * Uma fonte de rendimento de um mês (ex.: "Ordenado", "Ordenado da Ana",
+ * "Subsídio", "Extra"). O rendimento do mês é a soma de todas as fontes.
  */
-@Entity(tableName = "income")
-data class IncomeEntity(
-    @PrimaryKey val monthKey: String, // "2026-08"
+@Entity(tableName = "income_sources", indices = [Index("monthKey")])
+data class IncomeSourceEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val monthKey: String, // "2026-08"
+    val name: String,
     val amount: Double
+)
+
+/** Um objetivo de poupança (ex.: "Férias", 1500 €, até agosto). */
+@Entity(tableName = "savings_goals")
+data class SavingsGoalEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val target: Double,
+    val saved: Double = 0.0,
+    val deadlineMillis: Long? = null,
+    val createdAtMillis: Long
 )
 
 /**

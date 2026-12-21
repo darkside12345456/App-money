@@ -4,30 +4,35 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import com.despesas.gestor.data.local.dao.BudgetDao
 import com.despesas.gestor.data.local.dao.FixedExpenseDao
+import com.despesas.gestor.data.local.dao.GoalDao
 import com.despesas.gestor.data.local.dao.IncomeDao
 import com.despesas.gestor.data.local.dao.ReceiptDao
 import com.despesas.gestor.data.local.dao.ShoppingDao
 import com.despesas.gestor.data.local.entity.BudgetEntity
 import com.despesas.gestor.data.local.entity.FixedExpenseEntity
-import com.despesas.gestor.data.local.entity.IncomeEntity
+import com.despesas.gestor.data.local.entity.IncomeSourceEntity
 import com.despesas.gestor.data.local.entity.ReceiptEntity
+import com.despesas.gestor.data.local.entity.SavingsGoalEntity
 import com.despesas.gestor.data.local.entity.ReceiptItemEntity
 import com.despesas.gestor.data.local.entity.ShoppingItemEntity
 import com.despesas.gestor.data.local.entity.ShoppingListEntity
 
 @Database(
     entities = [
-        IncomeEntity::class,
+        IncomeSourceEntity::class,
         ReceiptEntity::class,
         ReceiptItemEntity::class,
         FixedExpenseEntity::class,
         ShoppingListEntity::class,
         ShoppingItemEntity::class,
-        BudgetEntity::class
+        BudgetEntity::class,
+        SavingsGoalEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -36,8 +41,39 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun fixedExpenseDao(): FixedExpenseDao
     abstract fun shoppingDao(): ShoppingDao
     abstract fun budgetDao(): BudgetDao
+    abstract fun goalDao(): GoalDao
 
     companion object {
+        /**
+         * v3: o ordenado passa a "fontes de rendimento" (várias por mês) e
+         * surgem os objetivos de poupança. Os dados existentes são mantidos:
+         * cada ordenado antigo vira uma fonte chamada "Ordenado".
+         */
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `income_sources` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`monthKey` TEXT NOT NULL, `name` TEXT NOT NULL, `amount` REAL NOT NULL)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_income_sources_monthKey` " +
+                        "ON `income_sources` (`monthKey`)"
+                )
+                db.execSQL(
+                    "INSERT INTO income_sources (monthKey, name, amount) " +
+                        "SELECT monthKey, 'Ordenado', amount FROM income WHERE amount > 0"
+                )
+                db.execSQL("DROP TABLE IF EXISTS income")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `savings_goals` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`name` TEXT NOT NULL, `target` REAL NOT NULL, `saved` REAL NOT NULL, " +
+                        "`deadlineMillis` INTEGER, `createdAtMillis` INTEGER NOT NULL)"
+                )
+            }
+        }
+
         @Volatile
         private var INSTANCE: AppDatabase? = null
 
@@ -48,6 +84,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "gestor.db"
                 )
+                    .addMigrations(MIGRATION_2_3)
                     // Pré-lançamento: sem dados reais a preservar, evita
                     // escrever migrações manuais enquanto o esquema estabiliza.
                     .fallbackToDestructiveMigration()

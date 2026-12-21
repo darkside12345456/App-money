@@ -285,7 +285,14 @@ object ReceiptParser {
      * corpo da fatura — assim comprar "água" no Continente não vira "Contas".
      * Em empate, vence a palavra-chave mais específica (mais longa).
      */
-    private fun classify(rawText: String, merchant: String): ExpenseCategory {
+    /** Categoria mais provável para um texto curto (ex.: descrição bancária). */
+    fun categorize(text: String): ExpenseCategory = classify(text, text, prefix = true)
+
+    /**
+     * [prefix]: aceita palavras-chave no início de uma palavra mais comprida
+     * (descrições bancárias como "MCDONALDS" ou "CONTINENTEMODELO").
+     */
+    private fun classify(rawText: String, merchant: String, prefix: Boolean = false): ExpenseCategory {
         val full = (merchant + "\n" + rawText).lowercase()
         val merch = merchant.lowercase()
 
@@ -294,10 +301,10 @@ object ReceiptParser {
         var bestSpecificity = 0
 
         for (category in ExpenseCategory.entries) {
-            val matched = category.keywords.filter { matchesKeyword(full, it) }
+            val matched = category.keywords.filter { matchesKeyword(full, it, prefix) }
             if (matched.isEmpty()) continue
 
-            val inMerchant = category.keywords.count { matchesKeyword(merch, it) }
+            val inMerchant = category.keywords.count { matchesKeyword(merch, it, prefix) }
             val score = matched.size + 3 * inMerchant
             val specificity = matched.maxOf { it.length }
 
@@ -315,9 +322,11 @@ object ReceiptParser {
      * exigem fronteiras de palavra (ex.: "gás" não combina em "gasóleo", nem
      * "renda" em "prenda").
      */
-    private fun matchesKeyword(haystack: String, keyword: String): Boolean {
+    private fun matchesKeyword(haystack: String, keyword: String, prefix: Boolean = false): Boolean {
         return if (keyword.contains(' ')) {
             haystack.contains(keyword)
+        } else if (prefix && keyword.length >= 4) {
+            Regex("""(?<![\p{L}])${Regex.escape(keyword)}""").containsMatchIn(haystack)
         } else {
             Regex("""(?<![\p{L}])${Regex.escape(keyword)}(?![\p{L}])""").containsMatchIn(haystack)
         }
